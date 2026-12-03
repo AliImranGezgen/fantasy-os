@@ -1,7 +1,7 @@
 # Fantasy OS development rules
 
-Fantasy OS is a private worldbuilding application. The current repository is
-development setup only; implement application features only when requested.
+Fantasy OS is a private worldbuilding application. Phase 1 provides its application
+foundation; implement later phases only when requested.
 
 - The primary Codex session is lead architect. Preserve agreed architecture;
   document material decisions before changing component contracts. Planned stack:
