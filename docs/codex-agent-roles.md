@@ -16,9 +16,11 @@ registrations, or feature-flag changes are required for this setup.
 Current documentation says subagents are enabled by default. Local CLI 0.172.0
 reports deprecated `multi_agent=true` and `multi_agent_v2=false`; this setup does
 not toggle them. Available tools and managed policies in the active client remain
-authoritative. This session's collaboration API accepts task instructions but has
-no custom-agent role selector, so the named-role invocation path was not exercised
-here. Native skill discovery and session initialization were verified separately.
+authoritative. The outer session's collaboration API has no custom-agent role
+selector, but a native Codex CLI session successfully invoked `backend-engineer`
+using `spawn_agent` with `agent_type = "backend-engineer"` during finalization.
+The child session metadata independently recorded that role and its parent thread.
+The other five roles passed schema checks but were not individually spawned.
 
 ## Ownership
 
@@ -75,3 +77,21 @@ or pass its instructions through an available delegation tool when authorized;
 do not claim this proves native role loading. Do not weaken sandbox or managed
 policy to enable delegation. Check current documentation and client capabilities
 before changing settings.
+
+## Verified read-only smoke test
+
+On 2026-12-03, Codex 0.172.0 invoked exactly one `backend-engineer` specialist via
+a normal `codex exec --sandbox read-only --json` session. It reported the expected
+FastAPI/PostgreSQL/LangGraph/Obsidian architecture, relevant project skills, and
+the need for an explicit feature contract, tests, and file ownership before coding.
+No application code was written. All six role files remain byte-for-byte unchanged
+from `98de7a9`.
+
+The initial `--ephemeral` attempt failed with `no rollout found for thread id` while
+loading parent context. Retrying with normal session storage succeeded without
+configuration edits or permission weakening. Use normal session storage for this
+smoke test on this installation; this observation is not a claim about all clients.
+
+Evidence: parent thread `01a23c1d-5cb9-77a3-8c86-bd731d6cc558`, child thread
+`01a23c1d-8c23-7a21-bce9-4a4b812d6fc0`, child metadata `agent_role=backend-engineer`.
+Private session transcripts are not committed.

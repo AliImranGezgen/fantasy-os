@@ -14,6 +14,7 @@ repository-scoped. No global skill or user configuration was overwritten.
 | `security-review` | Custom | Scoped trust-boundary review and evidence-based findings |
 | `vps-deployment` | Custom | Resource budgets, authorized deployment, backups and rollback |
 | `release-validation` | Custom | Reproducible checks and honest release evidence |
+| `token-efficiency` | Custom | Targeted development context, justified delegation, and future runtime token/cost controls |
 | `frontend-design` | Anthropic, Apache-2.0 | Intentional UI design, typography and accessible responsive layouts |
 
 Each custom skill has explicit triggers, boundaries, workflow, and validation.
@@ -23,7 +24,8 @@ or extra dependencies. `agent-workflows` concerns the application runtime, while
 
 New skills are available to discovery on the next turn; start a fresh session if
 the current client caches its catalog. Explicit invocation uses `$skill-name`.
-Native Codex discovery already found these eight skills enabled with no errors.
+Native Codex discovery found all nine skills enabled with no errors after environment
+finalization. All nine passed the bundled skill validator; existing skills were unchanged.
 
 ## External installation recommendation and outcome
 
