@@ -1,0 +1,21 @@
+# Secrets and local-only configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Private data and local artifacts
+vault/
+backups/
+*.dump
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
