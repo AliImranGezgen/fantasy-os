@@ -1,0 +1,25 @@
+# Explicit opt-in overrides. Never pass this file on the production VPS.
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+  migrate:
+    build: ./backend
+    environment:
+      ENVIRONMENT: development
+      ALLOWED_ORIGINS: '["http://localhost:3000"]'
+  api:
+    build: ./backend
+    environment:
+      ENVIRONMENT: development
+      ALLOWED_ORIGINS: '["http://localhost:3000"]'
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    build: ./backend
+    environment:
+      ENVIRONMENT: development
+      ALLOWED_ORIGINS: '["http://localhost:3000"]'
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:3000:3000"]

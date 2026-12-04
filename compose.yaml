@@ -1,0 +1,135 @@
+name: fantasy-os
+x-service: &service
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  security_opt: ["no-new-privileges:true"]
+x-backend-env: &backend-env
+  ENVIRONMENT: production
+  DATABASE_URL: postgresql+psycopg://fantasy:${FANTASY_DB_PASSWORD:?Set FANTASY_DB_PASSWORD}@postgres:5432/fantasy
+  REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
+  ALLOWED_ORIGINS: '["https://${DOMAIN:?Set DOMAIN}"]'
+  TRUSTED_HOSTS: '["${DOMAIN}","api","localhost","127.0.0.1"]'
+services:
+  postgres:
+    <<: *service
+    image: pgvector/pgvector:0.8.7-pg16-trixie
+    environment:
+      POSTGRES_DB: fantasy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      FANTASY_DB_PASSWORD: ${FANTASY_DB_PASSWORD}
+    command: ["postgres", "-c", "shared_buffers=192MB", "-c", "work_mem=4MB", "-c", "max_connections=30"]
+    volumes: ["postgres_data:/var/lib/postgresql/data", "./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fantasy"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 768m
+    cpus: 1.0
+    networks: [data]
+  redis:
+    <<: *service
+    image: redis:8.12.0-alpine
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    # Password goes into a private config file rather than command-line arguments.
+    command: ["sh", "-ec", "umask 077; printf 'requirepass %s\nappendonly yes\nappendfsync everysec\nmaxmemory 128mb\nmaxmemory-policy noeviction\n' \"$$REDIS_PASSWORD\" > /tmp/redis.conf; exec redis-server /tmp/redis.conf"]
+    volumes: ["redis_data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 192m
+    cpus: 0.5
+    networks: [data]
+  migrate:
+    <<: *service
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE to a tested image tag or digest}
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 256m
+    cpus: 0.5
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    networks: [data]
+  api:
+    <<: *service
+    image: ${BACKEND_IMAGE}
+    environment: *backend-env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=5)"]
+      interval: 20s
+      timeout: 6s
+      retries: 3
+      start_period: 20s
+    mem_limit: 512m
+    cpus: 1.0
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    networks: [data, web]
+  worker:
+    <<: *service
+    image: ${BACKEND_IMAGE}
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    mem_limit: 512m
+    cpus: 0.5
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    networks: [data]
+  frontend:
+    <<: *service
+    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE to a tested image tag or digest}
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      NODE_OPTIONS: --max-old-space-size=320
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    cpus: 1.0
+    read_only: true
+    tmpfs: ["/tmp:size=32m", "/app/.next/cache:size=32m,uid=1000,gid=1000"]
+    networks: [web]
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine
+    profiles: [edge]
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./infra/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
+    depends_on:
+      frontend: {condition: service_healthy}
+    mem_limit: 128m
+    cpus: 0.5
+    networks: [web]
+networks:
+  data:
+    internal: true
+  web:
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
