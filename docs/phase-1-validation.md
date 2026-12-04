@@ -1,8 +1,26 @@
 # Phase 1 validation evidence
 
 Local checks on 2026-12-03, macOS arm64, Python 3.11.15, Node 26.7.0.
-CI uses Python 3.12 and Node 24 on Ubuntu 24.04; results are tracked on the feature PR.
+CI uses Python 3.12 and Node 24 on Ubuntu 24.04.
 No VPS was accessed and no production deployment was attempted.
+
+## GitHub Actions evidence
+
+[Run 47291822713](https://github.com/AliImranGezgen/fantasy-os/actions/runs/47291822713)
+passed on 2026-12-04 for application revision `53bf3e1`:
+
+- Backend: 18 tests passed, Ruff and mypy passed, restricted-role migration
+  upgrade/downgrade/upgrade and model-drift checks passed, pgvector required.
+- Frontend: lint, TypeScript, production build, and 6 Chromium browser tests passed.
+- Containers: image builds, Compose startup, API health/readiness, frontend startup,
+  real RQ worker heartbeat, and 6 real-authentication browser tests passed.
+- Production/development Compose parsing and containerized Caddy validation passed.
+
+The first CI attempt failed before backend tests because the runner misparsed a
+single-quoted service health command. Double-quoted arguments corrected the failure;
+the run above verifies the fix.
+
+## Local evidence
 
 | Check | Actual local result |
 | --- | --- |
@@ -40,11 +58,11 @@ was not retained. This development-tool update remains dependent on upstream plu
 
 ## Verification limits
 
-Docker is absent on this Mac. Container image builds, Compose startup, production
-network isolation, memory-limit enforcement, pgvector extension bootstrap, and
-Ubuntu-specific behavior are covered by CI jobs but must not be inferred from local
-schema validation. Native PostgreSQL did not have pgvector installed; local integration
-therefore did not assert that extension. CI explicitly requires it.
+Docker is absent on this Mac; container execution was verified in Ubuntu CI as
+recorded above. Native PostgreSQL did not have pgvector installed; the extension
+was verified in CI. Compose execution used the development override. Production
+network isolation and memory-limit enforcement have not received dedicated runtime
+tests; configuration checks alone do not prove those properties.
 
 The browser checks do not prove Safari/Firefox compatibility, physical-device PWA
 installation, HTTPS cookie transport, or production certificate renewal. No VPS load
