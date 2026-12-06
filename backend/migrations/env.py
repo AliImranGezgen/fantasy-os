@@ -18,6 +18,12 @@ if context.is_offline_mode():
 else:
     engine = create_engine(get_settings().database_url, poolclass=pool.NullPool)
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=lambda obj, name, type_, reflected, compare_to: (
+                name != "ix_lore_lexical"
+            ),
+        )
         with context.begin_transaction():
             context.run_migrations()

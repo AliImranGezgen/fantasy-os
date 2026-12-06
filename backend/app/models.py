@@ -21,3 +21,7 @@ class AuthSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+# Register lore tables with the shared metadata and migration environment.
+from app.lore.models import Alias, Audit, Conflict, Entity, IndexState, Relation, Revision, Source  # noqa: E402,F401
