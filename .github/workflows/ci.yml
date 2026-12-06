@@ -108,7 +108,9 @@ jobs:
       - name: Verify private persistent vault mounts
         run: python3 scripts/check_vault_mounts.py
       - name: Seed isolated browser test account
-        run: docker compose exec -T api python < scripts/seed_test_user.py
+        run: |
+          docker compose exec -T api python < scripts/seed_test_user.py
+          docker compose exec -T api python - --lore < scripts/seed_test_user.py
       - name: Verify authenticated lore and persistent storage
         run: |
           python3 scripts/check_lore_api.py

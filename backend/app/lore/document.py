@@ -197,15 +197,49 @@ def parse(raw: bytes, *, require_metadata: bool = True) -> Document:
 
 def references(body: str) -> list[dict[str, Any]]:
     """Extract explicit links only. Code fences and inline code are not lore links."""
+
+    def mask(value: str) -> str:
+        return "".join("\n" if char == "\n" else " " for char in value)
+
+    lines: list[str] = []
+    fence = ""
+    for line in body.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            lines.append(mask(line))
+            if re.fullmatch(
+                r" {0,3}" + re.escape(fence[0]) + r"{" + str(len(fence)) + r",}\s*", line
+            ):
+                fence = ""
+        elif marker:
+            fence = marker.group(1)
+            lines.append(mask(line))
+        else:
+            lines.append(mask(line) if line.startswith(("    ", "\t")) else line)
+    clean = "".join(lines)
     clean = re.sub(
-        r"^(`{3,}|~{3,}).*?^\1[^\n]*$",
-        lambda m: "\n" * m.group().count("\n"),
-        body,
-        flags=re.MULTILINE | re.DOTALL,
+        r"<!--.*?(?:-->|$)|%%.*?(?:%%|$)", lambda m: mask(m.group()), clean, flags=re.DOTALL
     )
-    clean = re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group()), clean)
+    # Pair equal-length delimiters without backtracking over untrusted note text.
+    delimiters = list(re.finditer(r"`+", clean))
+    next_run: dict[int, int] = {}
+    following: dict[int, int] = {}
+    for index in range(len(delimiters) - 1, -1, -1):
+        width = len(delimiters[index].group())
+        if width in next_run:
+            following[index] = next_run[width]
+        next_run[width] = index
+    spans: list[str] = []
+    consumed = 0
+    for index, opening in enumerate(delimiters):
+        if opening.start() < consumed or index not in following:
+            continue
+        end = delimiters[following[index]].end()
+        spans.extend((clean[consumed : opening.start()], mask(clean[opening.start() : end])))
+        consumed = end
+    clean = "".join([*spans, clean[consumed:]])
     found = []
-    for match in re.finditer(r"(!?)\[\[([^\]\n]+)\]\]", clean):
+    for match in re.finditer(r"(?<!\\)(!?)\[\[([^\]\n]+)\]\]", clean):
         target = match.group(2).split("|", 1)[0]
         path, _, fragment = target.partition("#")
         found.append(
@@ -217,8 +251,8 @@ def references(body: str) -> list[dict[str, Any]]:
             }
         )
         if len(found) >= 500:
-            break
-    for match in re.finditer(r"!\[[^\]\n]*\]\(([^)\n]+)\)", clean):
+            return found
+    for match in re.finditer(r"(?<!\\)!\[[^\]\n]*\]\(([^)\n]+)\)", clean):
         found.append(
             {
                 "target": match.group(1),

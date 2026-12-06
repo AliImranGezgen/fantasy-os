@@ -133,3 +133,17 @@ def test_index_queue_failure_has_explicit_state(monkeypatch):
     with pytest.raises(LoreError) as failure:
         tasks.enqueue_index("owner")
     assert failure.value.code == "queue_unavailable" and failure.value.status == 503
+
+
+def test_literal_examples_do_not_invent_relationships():
+    from app.lore.document import references
+
+    body = (
+        "  ```markdown\n[[example]]\n  ```\n"
+        "\\[[escaped]]\n<!-- [[hidden]] -->\n%% [[obsidian comment]] %%\n"
+        "    [[indented code]]\n``[[inline code]]``\n[[Gerçek#^blok]]\n"
+        "~~~\n[[unterminated code]]\n"
+    )
+    assert references(body) == [
+        {"target": "Gerçek", "fragment": "^blok", "attachment": False, "line": 9}
+    ]

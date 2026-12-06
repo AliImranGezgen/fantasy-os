@@ -3,6 +3,7 @@
 import http.cookiejar
 import json
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
@@ -30,7 +31,7 @@ def request(path: str, body: dict | None = None) -> dict:
 csrf = request(
     "/api/auth/login",
     {
-        "email": "author@example.com",
+        "email": "lore-fixture@example.com",
         "password": "synthetic-browser-password",
     },
 )["csrf_token"]
@@ -75,6 +76,20 @@ assert len(items) == 1 and items[0]["path"] == "cities/ci-renamed.md"
 assert items[0]["sources"] and items[0]["status"] == "draft"
 canon = request("/api/v1/search?" + urllib.parse.urlencode({"q": NAME}))["items"]
 assert not canon, "Draft fixture leaked into default canon retrieval"
+if "--verify-only" not in sys.argv:
+    queued = request("/api/v1/index/rebuild", {})
+    assert queued["status"] == "queued"
+    for _ in range(60):
+        state = request("/api/v1/index/status")
+        if state["status"] == "ready":
+            assert state["scanned"] == 1
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError(
+            "The real worker did not finish lore indexing within 30 seconds"
+        )
+    print("Queued lore reindex completed on the existing worker.")
 print(
     "Authenticated lore create/rename/search/source/canon isolation passed."
     if "--verify-only" not in sys.argv
