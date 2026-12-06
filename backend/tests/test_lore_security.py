@@ -147,3 +147,40 @@ def test_literal_examples_do_not_invent_relationships():
     assert references(body) == [
         {"target": "Gerçek", "fragment": "^blok", "attachment": False, "line": 9}
     ]
+
+
+def test_cold_worker_import_registers_foreign_keys():
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from app.lore import tasks; from app.db import Base; "
+            "assert 'users' in Base.metadata.tables; "
+            "assert all(fk.column is not None for t in Base.metadata.tables.values() "
+            "for fk in t.foreign_keys)",
+        ],
+        check=True,
+        timeout=15,
+    )
+
+
+def test_worker_failure_is_visible_in_index_status(service, monkeypatch):
+    from sqlalchemy.orm import Session
+
+    from app.lore import tasks
+    from app.lore.models import IndexState
+
+    monkeypatch.setattr(tasks, "session_factory", lambda: Session(service.db.get_bind()))
+
+    def fail_scan(self):
+        raise LoreError("scan_changed", "Synthetic concurrent edit")
+
+    monkeypatch.setattr(LoreService, "rebuild", fail_scan)
+    with pytest.raises(LoreError):
+        tasks.reindex(service.owner)
+    service.db.expire_all()
+    state = service.db.get(IndexState, service.owner)
+    assert state.status == "failed" and state.errors == [{"code": "scan_changed"}]

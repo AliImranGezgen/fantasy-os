@@ -1,15 +1,30 @@
 from redis.exceptions import RedisError
 
+from app import models  # noqa: F401 -- cold RQ imports must register users and all foreign keys
 from app.config import get_settings
 from app.db import session_factory
 from app.jobs import get_queue, get_redis
 from app.lore.document import LoreError
-from app.lore.service import LoreService
+from app.lore.models import IndexState
+from app.lore.service import LoreService, now
 
 
 def reindex(owner_id: str) -> dict[str, object]:
     with session_factory() as db:
-        return LoreService(db, owner_id).rebuild()
+        try:
+            return LoreService(db, owner_id).rebuild()
+        except Exception as exc:
+            from uuid import uuid4
+
+            db.rollback()
+            state = db.get(IndexState, owner_id)
+            if state is None:
+                state = IndexState(owner_id=owner_id, generation=str(uuid4()), scanned=0)
+                db.add(state)
+            state.status, state.updated_at = "failed", now()
+            state.errors = [{"code": exc.code if isinstance(exc, LoreError) else "index_failed"}]
+            db.commit()
+            raise
 
 
 def enqueue_index(owner_id: str) -> str:

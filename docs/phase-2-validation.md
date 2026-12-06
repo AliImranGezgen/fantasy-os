@@ -5,7 +5,7 @@ provider, VPS or Syncthing instance is used.
 
 ## Completed local checks
 
-- Backend: 45 tests passed, 2 infrastructure-dependent tests skipped; Ruff,
+- Backend: 48 tests passed, 2 infrastructure-dependent tests skipped; Ruff,
   formatting and mypy (19 application files) passed. Alembic offline SQL generation
   passed; this does not prove migration execution. Starlette emits the existing
   httpx TestClient deprecation warning without test failures.
@@ -28,3 +28,32 @@ Real PostgreSQL/pgvector migrations and container execution will be recorded aft
 Docker is not installed on the development Mac; Ubuntu CI is the container test
 boundary. Physical-device PWA installation, production TLS, production capacity
 and production backup restoration are not part of this local validation.
+
+## Security review findings and residual limits
+
+Addressed before handoff: special-file reads are nonblocking and reject nonregular
+files; path traversal and symlink components are rejected through descriptor-relative
+opens; locks, directory traversal and total scan bytes are bounded. Metadata queries
+defer document bodies/vectors. Code examples, escaped links and comments are excluded
+from relationship extraction. Owner/status filtering and revision-bound canon approval
+have negative tests. Changed tracked files passed a private-key/provider-token pattern
+scan; this is not a claim that a scanner proves security.
+
+First CI run `47635123246`: 47 backend tests and migration upgrade/check/downgrade/upgrade
+passed on real PostgreSQL/pgvector. Private bind-mount permissions, memory caps,
+authenticated lore create/rename/search and persistence after API recreation passed.
+One of six real-container browser tests then hit the shared synthetic account's
+login limit (HTTP 429). The lore smoke test now uses a separate account; authentication
+limits were not weakened. A later run verifies this correction and adds queued
+lore indexing on the real RQ worker.
+
+No-clobber publication has a brief absent-path interval; no claim of uninterrupted
+atomic replacement is made. Noncooperating external editors can bypass application
+locks. Recovery is exercised with injected failures, not machine power loss.
+Production backup/restore, VPS load and live Syncthing races remain untested.
+
+The added queued-reindex smoke exposed a cold-process model-registration bug in
+run `47636966633`: backend tests (48) and migration checks passed, but the RQ task
+could not resolve the users-table foreign key. Explicit model registration and a
+fresh-interpreter regression test address this. Failed worker scans now record an
+explicit failed indexing state; database parameter logging is suppressed.

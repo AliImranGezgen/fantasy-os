@@ -19,6 +19,7 @@ def get_engine() -> Engine:
         pool_size=3,
         max_overflow=2,
         pool_timeout=5,
+        hide_parameters=True,
         connect_args={"connect_timeout": 5},
     )
 

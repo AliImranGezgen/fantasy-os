@@ -124,7 +124,7 @@ headings/block fragments are retained; ambiguous references remain unresolved.
 Exact UUID/name/alias matching and PostgreSQL `simple` lexical search use Unicode
 NFC and Turkish-aware dotted/dotless-I normalization without English stemming.
 A GIN expression index supports lexical lookup. Responses carry source path,
-revision and checksum; relationship responses add source line and link fragment.
+revision and checksum; relationship responses add Markdown-body line number and link fragment.
 
 `app.lore.semantic.Embedder` is an opt-in adapter contract for 384-dimensional
 vectors. `refresh_embedding` validates the source hash, reuses unchanged
