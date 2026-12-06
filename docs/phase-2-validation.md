@@ -22,12 +22,26 @@ provider, VPS or Syncthing instance is used.
 - Compose YAML and targeted bind-storage, published-port, read-only-root and
   unchanged API/worker memory-limit assertions passed.
 
-## Pending validation
+## Successful integration gate
 
-Real PostgreSQL/pgvector migrations and container execution will be recorded after CI.
+[Run 47637447231](https://github.com/AliImranGezgen/fantasy-os/actions/runs/47637447231)
+passed all three jobs on 2026-12-06 for application revision `f015cac`:
+
+- 50 backend tests passed with real PostgreSQL/pgvector and Redis; no skips.
+- Migration upgrade → model-drift check → downgrade → upgrade passed, including
+  `0002_lore`; no schema drift was detected.
+- Frontend lint, types, production build and 6 browser tests passed.
+- Container builds/startup, health/readiness and actual worker heartbeat passed.
+- Private shared host-backed storage, ownership/permissions and API/worker memory
+  caps passed runtime checks.
+- Authenticated lore create/rename/search, source attribution and canon isolation
+  passed; the existing RQ worker completed queued lore reindexing.
+- Lore remained available after API container recreation; all 6 real-container
+  authentication/browser regression tests passed.
+
 Docker is not installed on the development Mac; Ubuntu CI is the container test
 boundary. Physical-device PWA installation, production TLS, production capacity
-and production backup restoration are not part of this local validation.
+and production backup restoration remain unverified.
 
 ## Security review findings and residual limits
 
