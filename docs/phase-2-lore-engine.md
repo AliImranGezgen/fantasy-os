@@ -159,3 +159,7 @@ editors can still modify an already-open inode, so pause external synchronizatio
 for maintenance. History and journals are retained without automatic deletion;
 monitor disk use. Production backup/restore and simultaneous Syncthing behavior
 have not been validated.
+
+The [final hardening review](phase-2-hardening.md) documents indexed-path reservation,
+prospective file limits, API reader locking, terminal recovery conflicts and the
+remaining external-editor publication limitations.

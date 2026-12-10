@@ -139,21 +139,19 @@ def create(body: Create, svc: Service) -> dict[str, Any]:
 
 @router.get("/entities/{entity_id}")
 def detail(entity_id: UUID, svc: Service) -> dict[str, Any]:
-    entity = svc.entity(str(entity_id))
-    raw = svc.storage.read(entity.path)
+    result, raw = svc.read_entity(str(entity_id))
     from app.lore.document import parse
 
     parse(raw, require_metadata=False)
-    result = svc.output(entity)
-    result.update(markdown=raw.decode(), external_change=checksum(raw) != entity.checksum)
+    result.update(markdown=raw.decode(), external_change=checksum(raw) != result["checksum"])
     return result
 
 
 @router.get("/entities/{entity_id}/export")
 def export(entity_id: UUID, svc: Service) -> Response:
-    entity = svc.entity(str(entity_id))
+    _, raw = svc.read_entity(str(entity_id))
     return Response(
-        svc.storage.read(entity.path),
+        raw,
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="lore.md"'},
     )

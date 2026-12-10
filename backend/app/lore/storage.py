@@ -83,14 +83,15 @@ class Storage:
             os.close(fd)
 
     @contextmanager
-    def lock(self) -> Iterator[None]:
+    def lock(self, *, shared: bool = False) -> Iterator[None]:
         with self.directory([".fantasy"], create=True) as fd:
             lock = os.open("writer.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=fd)
             try:
                 deadline = time.monotonic() + 3
                 while True:
                     try:
-                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+                        fcntl.flock(lock, mode | fcntl.LOCK_NB)
                         break
                     except BlockingIOError as exc:
                         if time.monotonic() >= deadline:
@@ -223,7 +224,7 @@ class Storage:
             raise LoreError("scan_limit", "Kasa klasör derinliği sınırı aşıldı.", 413)
         for name in sorted(os.listdir(fd)):
             visited[0] += 1
-            if visited[0] > maximum * 2:
+            if visited[0] > max(64, maximum * 2):
                 raise LoreError("scan_limit", "Kasa girdi sınırı aşıldı.", 413)
             if name.startswith("."):
                 continue

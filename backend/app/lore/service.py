@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer, load_only
 
 from app.config import get_settings
@@ -28,6 +29,39 @@ class LoreService:
         if not entity or entity.owner_id != self.owner:
             raise LoreError("not_found", "Varlık bulunamadı.", 404)
         return entity
+
+    def read_entity(self, entity_id: str) -> tuple[dict[str, Any], bytes]:
+        """Read API metadata and bytes behind the writer's publication boundary."""
+        with self.storage.lock(shared=True):
+            self.db.expire_all()
+            entity = self.entity(entity_id)
+            try:
+                raw = self.storage.read(entity.path)
+            except LoreError as exc:
+                if exc.code == "not_found":
+                    raise LoreError(
+                        "document_unavailable", "Belge eksik; kasa kurtarma durumunu inceleyin."
+                    ) from exc
+                raise
+            try:
+                document = parse(raw, require_metadata=False)
+            except LoreError:
+                document = None  # Export still preserves invalid source bytes for repair.
+            if document and document.metadata and str(document.metadata.id) != entity.id:
+                raise LoreError("identity_changed", "Belgenin kimliği indeks ile uyuşmuyor.")
+            return self.output(entity), raw
+
+    def validate_path_owner(self, path: str, identity: str) -> None:
+        # Unavailable rows still reserve identity; mirror Unicode filesystem collision rules.
+        occupied = self.db.execute(
+            select(Entity.id, Entity.path).where(
+                Entity.owner_id == self.owner, Entity.id != identity
+            )
+        )
+        if any(normalized(existing) == normalized(path) for _, existing in occupied):
+            raise LoreError(
+                "identity_changed", "Dosyanın kalıcı kimliği değişmiş; inceleme gerekiyor."
+            )
 
     def output(self, entity: Entity) -> dict[str, Any]:
         return {
@@ -90,15 +124,7 @@ class LoreService:
         entity = self.db.get(Entity, identity)
         if entity and entity.owner_id != self.owner:
             raise LoreError("duplicate_id", "Belge kimliği zaten kullanılıyor.")
-        occupied = self.db.scalar(
-            select(Entity).where(
-                Entity.owner_id == self.owner, Entity.path == path, Entity.id != identity
-            )
-        )
-        if occupied:
-            raise LoreError(
-                "identity_changed", "Dosyanın kalıcı kimliği değişmiş; inceleme gerekiyor."
-            )
+        self.validate_path_owner(path, identity)
         if entity is None:
             entity = Entity(id=identity, owner_id=self.owner)
             self.db.add(entity)
@@ -230,13 +256,30 @@ class LoreService:
             except LoreError:
                 raw = b""
             if checksum(raw) == journal["checksum"]:
-                entity = self.index_document(
-                    journal["target"], raw, str(uuid4()), journal["operation"]
-                )
-                self.resolve_links()
-                self._audit(journal)
-                self.db.commit()
-                journal["state"], journal["result"] = "complete", self.output(entity)
+                try:
+                    entity = self.index_document(
+                        journal["target"], raw, str(uuid4()), journal["operation"]
+                    )
+                    self.resolve_links()
+                    self._audit(journal)
+                    self.db.commit()
+                    journal["state"], journal["result"] = "complete", self.output(entity)
+                except (LoreError, IntegrityError) as exc:
+                    # Permanent domain/constraint conflicts must not poison this owner's queue.
+                    # Operational database failures remain pending and propagate for safe retry.
+                    self.db.rollback()
+                    code = exc.code if isinstance(exc, LoreError) else "index_conflict"
+                    self.record_conflict(journal["target"], code, raw)
+                    if journal.get("old"):
+                        try:
+                            held = self.storage.read(
+                                f".fantasy/transactions/{journal['transaction']}.old", internal=True
+                            )
+                            self.record_conflict(journal["old"], "interrupted_previous", held)
+                        except LoreError:
+                            pass  # Original journal and transaction files are never discarded.
+                    self.db.commit()
+                    journal["state"], journal["error"] = "conflict", code
             else:
                 if journal.get("old"):
                     try:
@@ -386,8 +429,12 @@ class LoreService:
             parts(target)
             if not target.endswith(".md"):
                 raise LoreError("extension", "Markdown dosya uzantısı gerekiyor.", 422)
+            self.validate_path_owner(target, str(document.metadata.id))
+            files = self.storage.scan(get_settings().vault_max_files)
+            if old is None and len(files) + 1 > get_settings().vault_max_files:
+                raise LoreError("scan_limit", "Kasa dosya sayısı sınırı aşıldı.", 413)
             # Case/Unicode filename collisions are rejected even on case-sensitive hosts.
-            for existing in self.storage.scan(get_settings().vault_max_files):
+            for existing in files:
                 if normalized(existing) == normalized(target) and existing != old:
                     raise LoreError("filename_collision", "Dosya adı zaten kullanılıyor.")
             transaction = str(uuid4())
@@ -406,7 +453,6 @@ class LoreService:
             try:
                 self.storage.publish(target, raw, old, expected_checksum, transaction)
                 entity = self.index_document(target, raw, transaction, operation)
-                self.resolve_links()
                 self.resolve_links()
                 self._audit(journal)
                 self.db.commit()
