@@ -2,16 +2,17 @@
 
 ## Scope and architecture
 
-This commit prepares development guidance, skills, and coding agents only. There
-is no application, dependency manifest, CI pipeline, database schema, runtime
-graph, or deployment yet. Future application work requires a separate task.
+Phase 1 is merged: FastAPI, Next.js, PostgreSQL/pgvector, Redis/RQ, session
+authentication, migrations, Compose and CI are present. Phase 2 extends this
+foundation with deterministic Obsidian knowledge management. Runtime AI workflows,
+image generation and production deployment remain outside this phase.
 
 The intended architecture is a mobile-first PWA, FastAPI backend, LangGraph
 workflows, an Obsidian Markdown integration, PostgreSQL and semantic search,
 lore editing/validation, lore-grounded images, and human approval workflows.
 The deployment budget is an Ubuntu VPS with 2 vCPU, 4 GB RAM, and 80 GB disk.
-Frontend framework, authentication design, semantic-search extension/provider,
-runtime agent responsibilities, and deployment mechanism remain design decisions.
+Next.js and revocable server-side sessions are established contracts. Semantic
+provider selection and runtime agent responsibilities remain future decisions.
 
 The primary Codex session is lead architect. Before implementation, establish the
 smallest useful feature contract, data ownership, acceptance criteria, tests, and

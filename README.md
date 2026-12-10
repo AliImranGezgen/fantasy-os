@@ -1,9 +1,10 @@
 # Fantasy OS
 
-Private worldbuilding application foundation. Phase 1 contains authentication,
-a Turkish responsive workspace, service health checks, PostgreSQL migrations,
-Redis background-job infrastructure, and development/production packaging.
-It does not implement lore editing, worlds, retrieval, LangGraph agents, or image generation.
+Private worldbuilding application. Phase 1 provides authentication, a Turkish
+responsive workspace, PostgreSQL, Redis/RQ and development/production packaging.
+Phase 2 adds a deterministic Obsidian lore API with private Markdown storage,
+revision-aware mutations, import previews and rebuildable retrieval metadata.
+Runtime AI agents, image generation and new lore UI screens are outside Phase 2.
 
 ## Development
 
@@ -17,6 +18,8 @@ Do not connect the development configuration or tests to production databases.
 cp .env.example .env
 # Fill the three password values with separate outputs of: openssl rand -hex 32
 # Keep DOMAIN=localhost and the development image tags.
+# Prepare a private, empty host directory writable by container UID/GID 10001.
+# Set VAULT_HOST_PATH to its absolute path; see docs/phase-2-lore-engine.md.
 docker compose -f compose.yaml -f compose.dev.yaml up --build -d --wait
 docker compose exec api python -m app.cli create-user --email you@example.com --display-name 'Adınız'
 ```
@@ -32,13 +35,14 @@ Start a dedicated PostgreSQL 16+ database and Redis. Use the bootstrap SQL in
 `infra/postgres/init.sql` as the database administrator on an **empty `fantasy`
 database**, with `FANTASY_DB_PASSWORD` supplied in the process environment.
 It creates the restricted application role/schema and pgvector extension.
-The database server must have pgvector installed; ordinary auth migrations do not
-require the extension. Native tests can run without it, but that does not validate vector support.
+The database server must have pgvector installed for the Phase 2 migration.
+Isolated unit tests can run without it, but do not validate vector support.
 
 ```sh
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 # Fill backend/.env with the development database/Redis URLs.
+# Create a private empty directory and set an absolute VAULT_ROOT in backend/.env.
 cd backend
 uv sync --locked --dev
 uv run alembic upgrade head
@@ -93,3 +97,6 @@ CI runs backend checks and PostgreSQL/pgvector/Redis integration, frontend check
 and browser tests, and a separate full container build/authentication test on Ubuntu 24.04.
 It does not deploy. See [architecture and operations](docs/phase-1-foundation.md)
 and [validation evidence](docs/phase-1-validation.md).
+Phase 2 storage/API contracts and validation are documented in
+[the lore engine guide](docs/phase-2-lore-engine.md) and
+[Phase 2 evidence](docs/phase-2-validation.md).

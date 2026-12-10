@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     trusted_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
     session_ttl_seconds: int = Field(default=43200, ge=300, le=604800)
     login_limit: int = Field(default=5, ge=1, le=100)
+    vault_root: str = "/vault"
+    vault_max_files: int = Field(default=1000, ge=1, le=10000)
+    vault_scan_max_bytes: int = Field(default=33554432, ge=524288, le=134217728)
     queue_max_jobs: int = Field(default=100, ge=1, le=10000)
 
     @model_validator(mode="after")

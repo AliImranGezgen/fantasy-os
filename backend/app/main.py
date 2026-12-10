@@ -193,3 +193,15 @@ def logout(request: Request, db: DB) -> Response:
         COOKIE, path="/", secure=settings.environment == "production", httponly=True, samesite="lax"
     )
     return response
+
+
+from app.lore.api import router as lore_router  # noqa: E402
+from app.lore.document import LoreError  # noqa: E402
+
+
+@app.exception_handler(LoreError)
+async def lore_error(request: Request, exc: LoreError) -> JSONResponse:
+    return JSONResponse({"detail": exc.message, "code": exc.code}, status_code=exc.status)
+
+
+app.include_router(lore_router)

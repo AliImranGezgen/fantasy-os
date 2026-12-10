@@ -87,8 +87,10 @@ jobs:
             echo 'ACME_EMAIL=ci@example.com'
             echo 'BACKEND_IMAGE=fantasy-os-backend:ci'
             echo 'FRONTEND_IMAGE=fantasy-os-frontend:ci'
+            echo "VAULT_HOST_PATH=$RUNNER_TEMP/fantasy-os-vault"
           } > .env
           chmod 600 .env
+          sudo install -d -m 0700 -o 10001 -g 10001 "$RUNNER_TEMP/fantasy-os-vault"
       - name: Validate production and development Compose
         run: |
           docker compose --profile edge config --quiet
@@ -103,8 +105,17 @@ jobs:
           curl --fail http://localhost:3000/login > /dev/null
       - name: Verify the real background worker
         run: docker compose exec -T api python < scripts/check_worker.py
+      - name: Verify private persistent vault mounts
+        run: python3 scripts/check_vault_mounts.py
       - name: Seed isolated browser test account
-        run: docker compose exec -T api python < scripts/seed_test_user.py
+        run: |
+          docker compose exec -T api python < scripts/seed_test_user.py
+          docker compose exec -T api python - --lore < scripts/seed_test_user.py
+      - name: Verify authenticated lore and persistent storage
+        run: |
+          python3 scripts/check_lore_api.py
+          docker compose -f compose.yaml -f compose.dev.yaml up -d --no-deps --force-recreate --wait api
+          python3 scripts/check_lore_api.py --verify-only
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: {node-version: '24', cache: npm, cache-dependency-path: frontend/package-lock.json}
       - run: npm ci && npx playwright install --with-deps chromium
