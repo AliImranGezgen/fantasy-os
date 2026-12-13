@@ -468,3 +468,42 @@ def test_approved_publication_has_bounded_retries(runtime, monkeypatch):
     run(runtime, task)
     assert task.attempts == attempts
     assert lore.entity(target["id"]).revision == target["revision"]
+
+
+@pytest.mark.parametrize("status", ["completed", "awaiting_approval", "rejected", "dead_letter"])
+@pytest.mark.parametrize("redis_available", [True, False])
+def test_stale_resume_cannot_overwrite_worker_state(runtime, monkeypatch, status, redis_available):
+    from fakeredis import FakeRedis
+    from redis.exceptions import ConnectionError
+    from rq import Queue
+    from rq.serializers import JSONSerializer
+    from sqlalchemy import update
+
+    from app.runtime import tasks
+    from app.runtime.models import Task
+
+    svc, _, _ = runtime
+    task = idea(svc)
+    redis = FakeRedis()
+    queue = Queue(connection=redis, serializer=JSONSerializer)
+    monkeypatch.setattr(tasks, "get_queue", lambda: queue)
+
+    def connection():
+        if not redis_available:
+            raise ConnectionError("synthetic")
+        return redis
+
+    monkeypatch.setattr(tasks, "get_redis", connection)
+    # Simulate another worker transaction changing the row after the API loaded it.
+    svc.db.execute(
+        update(Task)
+        .where(Task.id == task.id)
+        .values(status=status)
+        .execution_options(synchronize_session=False)
+    )
+    svc.db.commit()
+    assert task.status == "pending"
+    tasks.enqueue(svc.db, task)
+    svc.db.refresh(task)
+    assert task.status == status
+    assert queue.count == 0

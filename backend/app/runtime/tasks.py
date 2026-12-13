@@ -13,7 +13,7 @@ from langgraph.types import Command
 from psycopg import Connection
 from psycopg.rows import dict_row
 from redis.exceptions import RedisError
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.engine import make_url
 
 from app import models  # noqa: F401
@@ -21,6 +21,7 @@ from app.config import get_settings
 from app.db import get_engine, session_factory
 from app.jobs import get_queue, get_redis
 from app.lore.document import LoreError
+from app.lore.service import now
 from app.runtime.engine import build_graph
 from app.runtime.gateway import Blocked, Provider
 from app.runtime.models import Approval, Task
@@ -112,16 +113,36 @@ def process(task_id: str, owner_id: str) -> dict[str, str]:
 
 
 def enqueue(db: Any, task: Task) -> None:
-    if task.status in TERMINAL or task.status == "awaiting_approval":
-        return
+    # A stale API snapshot must not overwrite a worker's terminal or interrupted state.
+    enqueueable = {
+        "pending",
+        "pending_queue",
+        "queued",
+        "approved",
+        "failed",
+        "blocked_provider",
+        "budget_exhausted",
+    }
+
+    def transition(status: str, error: str | None) -> bool:
+        result = db.execute(
+            update(Task)
+            .where(Task.id == task.id, Task.owner_id == task.owner_id, Task.status.in_(enqueueable))
+            .values(status=status, error=error, updated_at=now())
+            .execution_options(synchronize_session=False)
+        )
+        db.commit()
+        db.refresh(task)
+        return bool(result.rowcount)
+
     try:
         redis = get_redis()
         with redis.lock("fantasy:enqueue", timeout=5, blocking_timeout=2):
             queue = get_queue()
             if queue.count >= get_settings().queue_max_jobs:
                 raise Blocked("queue_full")
-            task.status = "queued"
-            db.commit()
+            if not transition("queued", None):
+                return
             queue.enqueue(
                 process,
                 task.id,
@@ -132,6 +153,6 @@ def enqueue(db: Any, task: Task) -> None:
                 failure_ttl=86400,
             )
     except (RedisError, Blocked):
-        task.status, task.error = "pending_queue", "queue_unavailable"
-        event(db, task, "queue_unavailable")
-        db.commit()
+        if transition("pending_queue", "queue_unavailable"):
+            event(db, task, "queue_unavailable")
+            db.commit()

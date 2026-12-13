@@ -2,7 +2,7 @@
 
 ## Local evidence (2026-12-13)
 
-- `backend/.venv/bin/pytest -q`: **85 passed, 3 skipped**. The skips explicitly
+- `backend/.venv/bin/pytest -q`: **93 passed, 3 skipped**. The skips explicitly
   require isolated PostgreSQL/pgvector and Redis services; they are not passes.
 - Ruff check and formatting: passed. `mypy app`: passed, 27 source files.
 - Frontend ESLint and TypeScript checks: passed. The production build could not
@@ -41,6 +41,16 @@ submission audit could precede the task row. The task is now flushed first in th
 same transaction, and runtime unit fixtures enable SQLite foreign keys. The
 subsequent complete CI run above verifies the fix; the failed run is not counted
 as successful evidence.
+
+## Subsequent review hardening
+
+Automated PR review identified a stale-ORM race in resume/enqueue: an API request
+could overwrite a worker's completed or interrupted status. Enqueue and queue-error
+transitions now use atomic SQL predicates against the current database status,
+then refresh the ORM object. Eight regressions cover completed, awaiting-approval,
+rejected and dead-letter states with Redis available and unavailable. The local
+93-test result above includes these regressions. The linked 88-test CI run predates
+this hardening; current candidate CI is attached to [PR #3](https://github.com/AliImranGezgen/fantasy-os/pull/3).
 
 No live OpenAI calls, real-author vault access, production deployment, resource
 benchmark or backup-restore exercise was performed. Fake provider tests establish
