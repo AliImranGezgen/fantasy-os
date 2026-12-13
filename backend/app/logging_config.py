@@ -11,7 +11,7 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "event": record.getMessage(),
         }
-        for field in ("request_id", "method", "status", "duration_ms"):
+        for field in ("request_id", "task_id", "method", "status", "duration_ms"):
             if hasattr(record, field):
                 data[field] = getattr(record, field)
         # Never serialize exception locals, request bodies, cookies or SQL parameters.

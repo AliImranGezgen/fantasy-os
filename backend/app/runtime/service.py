@@ -79,8 +79,10 @@ class RuntimeService:
             updated_at=now(),
         )
         self.db.add(task)
-        event(self.db, task, "submitted")
         try:
+            # No ORM relationship links these rows: persist the parent before its audit FK.
+            self.db.flush()
+            event(self.db, task, "submitted")
             self.db.commit()
         except IntegrityError:
             self.db.rollback()
@@ -100,6 +102,17 @@ class RuntimeService:
 
     def outcome(self, task: Task) -> WorkflowOutcome:
         state = task.state
+        messages = {
+            "blocked_provider": "Yapay zekâ erişimi yapılandırılmadı; özgün fikriniz korundu.",
+            "budget_exhausted": "Harcama sınırına ulaşıldı; özgün fikriniz korundu.",
+            "pending_queue": "İş kuyruğuna erişilemiyor; özgün fikriniz korundu.",
+            "awaiting_approval": "Öneri insan onayı bekliyor.",
+            "stale_approval": "Kaynak değişti; yeni bir öneri ve onay gerekiyor.",
+            "rejected": "Öneri reddedildi; özgün fikriniz korundu.",
+            "dead_letter": "Deneme sınırına ulaşıldı; görev inceleme bekliyor.",
+            "failed": "İşlem tamamlanamadı; özgün fikriniz korundu.",
+            "completed": "İşlem tamamlandı.",
+        }
         return WorkflowOutcome(
             task_id=task.id,
             status=task.status,
@@ -112,6 +125,7 @@ class RuntimeService:
             image_brief=state.get("image_brief"),
             entity_id=state.get("entity_id"),
             error=task.error,
+            message=messages.get(task.status, "İşlem durumu kaydedildi."),
         )
 
     def validate_sources(self, proposal: dict[str, Any]) -> None:

@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from test_lore import create, document, guards, service  # noqa: F401
 
 from app.config import ModelRates, get_settings
@@ -42,6 +42,8 @@ class FakeProvider:
 
 @pytest.fixture
 def runtime(service, monkeypatch):  # noqa: F811
+    service.db.execute(text("PRAGMA foreign_keys=ON"))
+    assert service.db.scalar(text("PRAGMA foreign_keys")) == 1
     settings = get_settings()
     monkeypatch.setattr(settings, "ai_enabled", True)
     monkeypatch.setattr(
