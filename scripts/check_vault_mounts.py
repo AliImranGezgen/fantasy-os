@@ -54,4 +54,16 @@ for service in ("api", "worker"):
     )
 assert sources[0] == sources[1], "API and worker must share the authoritative storage"
 assert not any(m["Destination"] == "/vault" for m in inspect("frontend")["Mounts"])
+for service in ("api", "frontend"):
+    assert not any(
+        entry.startswith("OPENAI_API_KEY=")
+        for entry in inspect(service)["Config"]["Env"]
+    ), "Provider credentials must only be injected into the worker"
+worker = inspect("worker")
+assert not worker["HostConfig"]["PortBindings"], "Worker ports must not be published"
+assert any(
+    name.endswith("_worker_egress")
+    for name in worker["NetworkSettings"]["Networks"]
+), "Worker requires a separate outbound provider network"
 print("Private shared bind storage, permissions and API/worker memory limits passed.")
+print("Worker-only provider credential and outbound-network boundaries passed.")

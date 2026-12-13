@@ -3,16 +3,18 @@
 ## Scope and architecture
 
 Phase 1 is merged: FastAPI, Next.js, PostgreSQL/pgvector, Redis/RQ, session
-authentication, migrations, Compose and CI are present. Phase 2 extends this
-foundation with deterministic Obsidian knowledge management. Runtime AI workflows,
-image generation and production deployment remain outside this phase.
+authentication, migrations, Compose and CI are present. Phase 2 is merged and adds
+deterministic Obsidian knowledge management. Phase 3 adds conditional runtime AI
+workflows and durable human approvals; see the [runtime architecture](phase-3-runtime-engine.md).
+New PWA screens, image generation and production deployment remain outside this phase.
 
 The intended architecture is a mobile-first PWA, FastAPI backend, LangGraph
 workflows, an Obsidian Markdown integration, PostgreSQL and semantic search,
 lore editing/validation, lore-grounded images, and human approval workflows.
 The deployment budget is an Ubuntu VPS with 2 vCPU, 4 GB RAM, and 80 GB disk.
 Next.js and revocable server-side sessions are established contracts. Semantic
-provider selection and runtime agent responsibilities remain future decisions.
+provider adapters remain optional. Phase 3 defines runtime role boundaries without
+changing the separate Codex development-agent configuration.
 
 The primary Codex session is lead architect. Before implementation, establish the
 smallest useful feature contract, data ownership, acceptance criteria, tests, and

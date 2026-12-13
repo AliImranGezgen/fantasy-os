@@ -23,6 +23,16 @@ else:
             target_metadata=target_metadata,
             include_object=lambda obj, name, type_, reflected, compare_to: (
                 name != "ix_lore_lexical"
+                and not (
+                    type_ == "table"
+                    and name
+                    in {
+                        "checkpoints",
+                        "checkpoint_blobs",
+                        "checkpoint_writes",
+                        "checkpoint_migrations",
+                    }
+                )
             ),
         )
         with context.begin_transaction():

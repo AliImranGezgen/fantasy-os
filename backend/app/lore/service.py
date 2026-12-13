@@ -328,6 +328,7 @@ class LoreService:
         revision_id: str | None = None,
         relation: dict[str, str] | None = None,
         approve_canon: bool = False,
+        expected_sources: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         payload_hash = checksum(
             json.dumps(
@@ -341,6 +342,7 @@ class LoreService:
                     "restore": revision_id,
                     "relation": relation,
                     "approve_canon": approve_canon,
+                    **({"expected_sources": expected_sources} if expected_sources else {}),
                 },
                 sort_keys=True,
             ).encode()
@@ -364,6 +366,30 @@ class LoreService:
                 raise LoreError(
                     "pending_conflict", "Önceki istek için kurtarma incelemesi gerekiyor."
                 )
+            # Hold the same owner writer lock across source validation and publication.
+            # Completed journals above remain replayable even after later source edits.
+            if expected_sources:
+                if len(expected_sources) > 8:
+                    raise LoreError("source_limit", "En fazla sekiz kaynak kullanılabilir.", 422)
+                for expected in expected_sources:
+                    try:
+                        source = self.entity(expected["entity_id"])
+                        self.db.refresh(source)
+                        source_raw = self.storage.read(source.path)
+                        if (
+                            not source.available
+                            or source.revision != expected["revision"]
+                            or source.checksum != expected["checksum"]
+                            or checksum(source_raw) != expected["checksum"]
+                        ):
+                            raise LoreError(
+                                "stale_approval", "Kaynak değişti; yeni öneri gerekiyor."
+                            )
+                    except LoreError as exc:
+                        raise LoreError(
+                            "stale_approval",
+                            "Kaynak değişti veya erişilemiyor; yeni öneri gerekiyor.",
+                        ) from exc
             old = None
             entity = self.entity(entity_id) if entity_id else None
             if entity:
