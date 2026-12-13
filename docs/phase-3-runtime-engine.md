@@ -15,6 +15,9 @@ Recovery uses the same task identity and idempotent writer operations.
 
 Existing-entity changes require review conservatively. Approvals bind the exact
 proposal and entity/source revisions; resume revalidates them before mutation.
+The writer accepts an optional bounded `expected_sources` contract, validated
+inside its owner lock before publication. Existing Phase 2 callers retain their
+prior behavior and journal hashes when this argument is absent.
 New records remain drafts. Models cannot approve changes, choose storage paths,
 promote canon, execute commands, or override ownership. Deletion and merging must
 preserve originals; unsupported execution stays explicit rather than pretending
@@ -79,6 +82,9 @@ Failed calls with unknown usage retain their reservation. Never release one mere
 because a worker restarted: the provider may have completed and billed the call.
 Changing source revisions or model/prompt identity must invalidate cached results.
 Cached suggestions cannot reuse an old approval for a changed entity.
+An immutable approval grants a separate bounded publication retry window; it
+does not reset token/cost accounting or permit new provider calls beyond the
+task's existing call limit.
 
 ## API workflow
 

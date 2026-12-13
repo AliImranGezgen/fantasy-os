@@ -23,12 +23,24 @@ have a bounded retry window.
 
 ## CI gates
 
-CI must additionally pass actual PostgreSQL/pgvector migration upgrade/drift/
-downgrade/upgrade, durable PostgreSQL checkpoint interruption/resume, concurrent
-budget reservation and real Redis/RQ execution. Container checks cover private
-vault persistence, worker-only provider credentials, authenticated original-input
-preservation with the provider disabled, and API/worker recreation. Existing
-frontend build and desktop/mobile browser regressions remain required.
+[CI run 49094650423](https://github.com/AliImranGezgen/fantasy-os/actions/runs/49094650423)
+passed all three jobs on implementation commit `5fc2d25`:
+
+- **88 backend tests passed**, with actual PostgreSQL/pgvector and Redis; no skips.
+  Migration upgrade/drift/downgrade/upgrade passed. PostgreSQL checkpoint restart,
+  concurrent budget reservation and real RQ processing passed.
+- Frontend lint, types, production build and **6 desktop/mobile browser tests**
+  passed on Ubuntu CI.
+- Container build, Compose/Caddy validation, health/readiness, real worker,
+  private vault permissions/persistence, provider-key isolation, runtime original
+  preservation/idempotency after API/worker recreation and **6 real-authentication
+  browser tests** passed.
+
+The first CI run exposed a PostgreSQL foreign-key insert-order defect: the
+submission audit could precede the task row. The task is now flushed first in the
+same transaction, and runtime unit fixtures enable SQLite foreign keys. The
+subsequent complete CI run above verifies the fix; the failed run is not counted
+as successful evidence.
 
 No live OpenAI calls, real-author vault access, production deployment, resource
 benchmark or backup-restore exercise was performed. Fake provider tests establish

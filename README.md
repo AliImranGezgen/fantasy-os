@@ -104,3 +104,4 @@ Phase 2 storage/API contracts and validation are documented in
 [Phase 2 evidence](docs/phase-2-validation.md).
 See [the runtime engine guide](docs/phase-3-runtime-engine.md) for Phase 3 role
 boundaries, provider configuration, spending controls and operational limitations.
+Actual local and CI results are recorded in [Phase 3 validation](docs/phase-3-validation.md).
