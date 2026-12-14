@@ -1,8 +1,8 @@
 # Codex development agents
 
 The primary session is lead architect and integrator. These six roles are coding
-collaborators. They are **not** the six future Fantasy OS runtime agents; those
-runtime responsibilities have not been specified or implemented.
+collaborators. They are **not** the six Fantasy OS runtime agents defined in the
+[Phase 3 runtime guide](phase-3-runtime-engine.md).
 
 ## Configuration
 

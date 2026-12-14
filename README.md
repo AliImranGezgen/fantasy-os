@@ -4,7 +4,9 @@ Private worldbuilding application. Phase 1 provides authentication, a Turkish
 responsive workspace, PostgreSQL, Redis/RQ and development/production packaging.
 Phase 2 adds a deterministic Obsidian lore API with private Markdown storage,
 revision-aware mutations, import previews and rebuildable retrieval metadata.
-Runtime AI agents, image generation and new lore UI screens are outside Phase 2.
+Phase 3 adds conditional runtime agents, preserved idea submissions and durable
+human approvals. Provider access is opt-in; image generation and new lore UI
+screens remain outside this phase.
 
 ## Development
 
@@ -100,3 +102,6 @@ and [validation evidence](docs/phase-1-validation.md).
 Phase 2 storage/API contracts and validation are documented in
 [the lore engine guide](docs/phase-2-lore-engine.md) and
 [Phase 2 evidence](docs/phase-2-validation.md).
+See [the runtime engine guide](docs/phase-3-runtime-engine.md) for Phase 3 role
+boundaries, provider configuration, spending controls and operational limitations.
+Actual local and CI results are recorded in [Phase 3 validation](docs/phase-3-validation.md).

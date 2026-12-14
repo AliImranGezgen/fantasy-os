@@ -13,6 +13,15 @@ x-backend-env: &backend-env
   ALLOWED_ORIGINS: '["https://${DOMAIN:?Set DOMAIN}"]'
   TRUSTED_HOSTS: '["${DOMAIN}","api","localhost","127.0.0.1"]'
   VAULT_ROOT: /vault
+  AI_ENABLED: ${AI_ENABLED:-false}
+  AI_MODELS: ${AI_MODELS:-}
+  AI_MODEL_ROUTES: ${AI_MODEL_ROUTES:-}
+  AI_TASK_BUDGET_USD: ${AI_TASK_BUDGET_USD:-0.10}
+  AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-1.00}
+  AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-10.00}
+  AI_MAX_CALLS: ${AI_MAX_CALLS:-2}
+  AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-20}
+  AI_MAX_ATTEMPTS: ${AI_MAX_ATTEMPTS:-3}
 services:
   postgres:
     <<: *service
@@ -90,7 +99,9 @@ services:
     <<: *service
     image: ${BACKEND_IMAGE}
     command: ["python", "-m", "app.worker"]
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - type: bind
         source: ${VAULT_HOST_PATH:?Set VAULT_HOST_PATH to a private existing directory}
@@ -104,7 +115,7 @@ services:
     cpus: 0.5
     read_only: true
     tmpfs: ["/tmp:size=64m"]
-    networks: [data]
+    networks: [data, worker_egress]
   frontend:
     <<: *service
     image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE to a tested image tag or digest}
@@ -141,6 +152,8 @@ networks:
   data:
     internal: true
   web:
+  # Outbound provider access only; no published worker ports or data-service ingress.
+  worker_egress:
 volumes:
   postgres_data:
   redis_data:

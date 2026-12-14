@@ -205,3 +205,7 @@ async def lore_error(request: Request, exc: LoreError) -> JSONResponse:
 
 
 app.include_router(lore_router)
+
+from app.runtime.api import router as runtime_router  # noqa: E402
+
+app.include_router(runtime_router)
