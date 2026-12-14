@@ -2,13 +2,15 @@
 
 import os
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from threading import Event as ThreadEvent
 from uuid import uuid4
 
 import pytest
 from redis import Redis
 from rq import Queue, SimpleWorker
 from rq.serializers import JSONSerializer
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, select, text, update
 from sqlalchemy.orm import Session
 from test_lore import document
 from test_runtime import FakeProvider
@@ -142,6 +144,42 @@ def test_postgres_checkpoint_restart_budget_lock_and_rq(tmp_path, monkeypatch):
                 assert job.return_value(refresh=True)["status"] == "blocked_provider"
                 db.refresh(queued)
                 assert queued.original == "Yalıtılmış özgün fikir."
+                monkeypatch.setattr(tasks, "get_redis", lambda: redis)
+                monkeypatch.setattr(tasks, "get_queue", lambda: queue)
+                # Two HTTP-like sessions load old state before a worker transaction
+                # finishes/interrupts. Neither concurrent resume may overwrite it.
+                for final_status in ("completed", "awaiting_approval", "rejected", "dead_letter"):
+                    raced = svc.submit(
+                        IdeaInput(
+                            idempotency_key="race-" + final_status, text="Özgün yarış girdisi."
+                        )
+                    )
+                    loaded, release = Barrier(3), ThreadEvent()
+
+                    def resume_stale(task_id=raced.id, loaded=loaded, release=release):
+                        with Session(engine, expire_on_commit=False) as api_db:
+                            stale = RuntimeService(api_db, owner).task(task_id)
+                            assert stale.status == "pending"
+                            loaded.wait(timeout=10)
+                            assert release.wait(timeout=10)
+                            tasks.enqueue(api_db, stale)
+                            return stale.status, stale.original
+
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        resumes = [pool.submit(resume_stale) for _ in range(2)]
+                        try:
+                            loaded.wait(timeout=10)
+                            db.execute(
+                                update(Task).where(Task.id == raced.id).values(status=final_status)
+                            )
+                            db.commit()
+                        finally:
+                            release.set()
+                        assert [future.result(timeout=10) for future in resumes] == [
+                            (final_status, "Özgün yarış girdisi."),
+                            (final_status, "Özgün yarış girdisi."),
+                        ]
+                    assert queue.count == 0
             finally:
                 job.delete()
                 queue.delete()

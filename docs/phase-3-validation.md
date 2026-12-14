@@ -55,3 +55,20 @@ this hardening; current candidate CI is attached to [PR #3](https://github.com/A
 No live OpenAI calls, real-author vault access, production deployment, resource
 benchmark or backup-restore exercise was performed. Fake provider tests establish
 workflow enforcement, not the language quality or truthfulness of a live model.
+
+## Focused final review (2026-12-14)
+
+Reviewed the enqueue SQL predicates, session advisory execution lock, immutable
+approval decisions/proposal hashes, publication source checks, conservative
+provider reservations, owner-scoped retrieval and checkpoint/migration contract.
+The reported stale-resume overwrite is guarded on both enqueue and Redis-error
+paths. Added a real PostgreSQL scenario with two independent API-like sessions
+holding stale snapshots before another transaction completes, interrupts, rejects
+or dead-letters the task. Both concurrent resumes must preserve that state and
+the original input, and enqueue no additional job.
+
+Local focused checks: 45 passed, 1 explicit PostgreSQL/Redis skip; Ruff and mypy
+passed. The expanded PostgreSQL case runs in PR CI. Baseline commit `c72f5e4`
+passed all CI jobs (96 backend and two sets of 6 browser tests) in
+[run 49095293259](https://github.com/AliImranGezgen/fantasy-os/actions/runs/49095293259).
+Final-candidate CI and the requested fresh Codex review are recorded on PR #3.
