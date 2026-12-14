@@ -72,3 +72,12 @@ passed. The expanded PostgreSQL case runs in PR CI. Baseline commit `c72f5e4`
 passed all CI jobs (96 backend and two sets of 6 browser tests) in
 [run 49095293259](https://github.com/AliImranGezgen/fantasy-os/actions/runs/49095293259).
 Final-candidate CI and the requested fresh Codex review are recorded on PR #3.
+
+The fresh review identified a second race between the graph's waiting-state commit
+and an approval decision followed by a Redis failure. The approval node now locks
+and refreshes the same approval row as the decision endpoint before inspecting its
+status. The PostgreSQL regression starts a concurrent decision at the worker's
+waiting-state commit, verifies serialization, forces enqueue failure, and requires
+the durable `approved` decision / `pending_queue` task to resume successfully from
+a new checkpointer. Local full regression after this fix: 93 passed, 3 infrastructure
+skips; lint, formatting and types passed. CI must verify the real lock behavior.

@@ -253,7 +253,13 @@ def build_graph(
         return save("archivist", proposal=proposal)
 
     def approval(_: State) -> dict[str, str]:
-        record = db.scalar(select(Approval).where(Approval.task_id == task.id))
+        # Serialize the waiting-state commit with decide(), refreshing any cached row.
+        record = db.scalar(
+            select(Approval)
+            .where(Approval.task_id == task.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         assert record is not None
         if record.status == "pending":
             task.status = "awaiting_approval"

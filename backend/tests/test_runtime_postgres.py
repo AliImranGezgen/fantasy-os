@@ -8,9 +8,10 @@ from uuid import uuid4
 
 import pytest
 from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rq import Queue, SimpleWorker
 from rq.serializers import JSONSerializer
-from sqlalchemy import create_engine, delete, select, text, update
+from sqlalchemy import create_engine, delete, event, select, text, update
 from sqlalchemy.orm import Session
 from test_lore import document
 from test_runtime import FakeProvider
@@ -88,13 +89,54 @@ def test_postgres_checkpoint_restart_budget_lock_and_rq(tmp_path, monkeypatch):
                 )
             )
             thread_ids.append(task.id)
-            with tasks.postgres_checkpointer() as saver:
-                result = tasks.execute(db, task, saver, FakeProvider())
-                assert result["status"] == "awaiting_approval"
-            decision = db.scalar(select(Approval).where(Approval.task_id == task.id))
-            svc.decide(
-                decision.id,
-                ApprovalDecision(decision="approve", proposal_hash=decision.proposal_hash),
+            # Start a decision while the worker is about to commit its waiting status.
+            # Both must lock the same approval row; Redis failure must remain recoverable.
+            attempted, decided = ThreadEvent(), ThreadEvent()
+            decisions = []
+
+            def redis_down():
+                raise RedisConnectionError("synthetic approval enqueue failure")
+
+            def decide_concurrently():
+                with Session(engine, expire_on_commit=False) as api_db:
+                    api_svc = RuntimeService(api_db, owner)
+                    record = api_db.scalar(select(Approval).where(Approval.task_id == task.id))
+                    attempted.set()
+                    try:
+                        approved = api_svc.decide(
+                            record.id,
+                            ApprovalDecision(
+                                decision="approve", proposal_hash=record.proposal_hash
+                            ),
+                        )
+                        tasks.enqueue(api_db, approved)
+                    finally:
+                        decided.set()
+
+            with ThreadPoolExecutor(max_workers=1) as decision_pool, monkeypatch.context() as patch:
+                patch.setattr(tasks, "get_redis", redis_down)
+
+                def before_wait_commit(session):
+                    if task.status == "awaiting_approval" and not decisions:
+                        decisions.append(decision_pool.submit(decide_concurrently))
+                        assert attempted.wait(timeout=10)
+                        assert not decided.wait(timeout=0.3), (
+                            "Decision bypassed the worker row lock"
+                        )
+
+                event.listen(db, "before_commit", before_wait_commit)
+                try:
+                    with tasks.postgres_checkpointer() as saver:
+                        result = tasks.execute(db, task, saver, FakeProvider())
+                        assert result["status"] == "awaiting_approval"
+                    assert len(decisions) == 1
+                    decisions[0].result(timeout=10)
+                finally:
+                    event.remove(db, "before_commit", before_wait_commit)
+            db.expire_all()
+            assert task.status == "pending_queue"
+            assert (
+                db.scalar(select(Approval).where(Approval.task_id == task.id)).status == "approved"
             )
             # New connection + saver + graph restores the durable interrupt, not in-memory state.
             with tasks.postgres_checkpointer() as restored:
