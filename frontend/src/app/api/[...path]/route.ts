@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 export const dynamic = "force-dynamic";
 const UUID = "[0-9a-fA-F-]{36}";
 const allowed = new RegExp(
-  `^(health|ready|auth/(login|me|logout)|v1/(ideas|tasks(?:/${UUID}(?:/(result|resume|events))?)?|approvals(?:/${UUID}/decision)?|usage|timeline|transcriptions(?:/${UUID}(?:/(cancel|resume))?)?|entity-types|entities(?:/${UUID}(?:/(relations|revisions|export))?)?|search|index/(status|rebuild)|conflicts))$`,
+  `^(health|ready|auth/(login|me|logout)|v1/(images(?:/(?:brief|generate|upload|${UUID}(?:/(?:cancel|decision|media))?))?|ideas|tasks(?:/${UUID}(?:/(result|resume|events))?)?|approvals(?:/${UUID}/decision)?|usage|timeline|transcriptions(?:/${UUID}(?:/(cancel|resume))?)?|entity-types|entities(?:/${UUID}(?:/(relations|revisions|export))?)?|search|index/(status|rebuild)|conflicts))$`,
 );
 async function proxy(
   request: NextRequest,
@@ -17,7 +17,13 @@ async function proxy(
       { status: 404, headers: output },
     );
   const voice = endpoint === "v1/transcriptions" && request.method === "POST";
-  const limit = voice ? 3_000_000 : 600_000;
+  const upload = endpoint === "v1/images/upload" && request.method === "POST";
+  const limit = upload ? 6 * 1024 * 1024 : voice ? 3_000_000 : 600_000;
+  if (endpoint.endsWith("/media")) {
+    output.set("Cache-Control", "private, no-store");
+    output.set("X-Content-Type-Options", "nosniff");
+    output.set("Cross-Origin-Resource-Policy", "same-origin");
+  }
   const headers = new Headers();
   for (const name of [
     "content-type",

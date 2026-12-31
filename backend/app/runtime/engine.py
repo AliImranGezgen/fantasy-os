@@ -18,6 +18,7 @@ from app.runtime.gateway import Blocked, Provider, call
 from app.runtime.models import Approval, Task
 from app.runtime.schemas import ConsistencyReport, LoreCorrection, ProposedChange
 from app.runtime.service import digest, event
+from app.visual.brief import describe, passage
 
 
 class State(TypedDict):
@@ -52,13 +53,29 @@ def build_graph(
         )
 
     def research(_: State) -> dict[str, str]:
+        visual_only = task.state["intent"]["intent"] == "visual"
         ids = list(task.request["source_entity_ids"])
         target = task.request["target_entity_id"]
         if target and target not in ids:
             ids.insert(0, target)
         findings: list[dict[str, Any]] = []
         name = task.request["name"]
-        if name:
+        if visual_only and not ids:
+            # An ambiguous name never authorizes combining different subjects.
+            query = name or " ".join(task.original.split()[:12])[:200]
+            matches = lore.search(query, "canon", 0, 2, "exact" if name else "lexical")["items"]
+            if len(matches) == 1:
+                ids.append(matches[0]["id"])
+            elif matches:
+                findings.append(
+                    dict(
+                        kind="ambiguity",
+                        explanation="Birden fazla kayıt bulundu. Görsel Atölyesi’nde varlık seçin.",
+                        source_entity_ids=[],
+                        quote="",
+                    )
+                )
+        if name and not visual_only:
             for status in ("canon", "draft", "proposed", "deprecated"):
                 for item in lore.search(name, status, 0, 8, "exact")["items"]:
                     if item["id"] not in ids:
@@ -73,13 +90,19 @@ def build_graph(
                             )
                         )
         # Bounded lexical fallback; explicit sources retain their labeled lifecycle status.
-        if not ids:
+        if not ids and not visual_only:
             query = " ".join(task.original.split()[:12])[:200]
             ids.extend(item["id"] for item in lore.search(query, "canon", 0, 4, "lexical")["items"])
         sources = []
         for entity_id in ids[:8]:
             try:
+                if visual_only:
+                    row = lore.entity(entity_id)
+                    if row.status != "canon" or not row.available:
+                        continue
                 item, raw = lore.read_entity(entity_id)
+                if visual_only and (item["status"] != "canon" or not item["available"]):
+                    continue
                 if checksum(raw) != item["checksum"]:
                     raise Blocked("source_changed")
                 sources.append(
@@ -90,7 +113,9 @@ def build_graph(
                         name=item["name"],
                         status=item["status"],
                         document=item["path"],
-                        passage=parse(raw).body[:1800],
+                        passage=passage(parse(raw).body, task.original)
+                        if visual_only
+                        else parse(raw).body[:1800],
                     )
                 )
             except LoreError as exc:
@@ -158,12 +183,7 @@ def build_graph(
         task.status = "completed"
         return save(
             "visual",
-            image_brief={
-                "description": task.original,
-                "source_entity_ids": [s["entity_id"] for s in task.state["sources"]],
-                "unknown_details": ["Kaynaklarda bulunmayan görünüm ayrıntıları onaylanmadı."],
-                "canon_reference": False,
-            },
+            image_brief=describe(task.original, task.state["sources"]).model_dump(),
         )
 
     def archivist(_: State) -> dict[str, str]:

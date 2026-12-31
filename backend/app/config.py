@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     ai_timeout_seconds: int = Field(default=20, ge=1, le=30)
     ai_max_attempts: int = Field(default=3, ge=1, le=5)
 
+    image_enabled: bool = False
+    image_model: Literal["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"] = "gpt-image-2.6-flare"
+    image_task_budget_usd: float = Field(default=1, ge=0, le=10)
+    image_daily_limit: int = Field(default=10, ge=0, le=100)
+    image_timeout_seconds: int = Field(default=150, ge=10, le=240)
+    image_storage_bytes: int = Field(default=2147483648, ge=0, le=20 * 1024**3)
+    image_min_free_bytes: int = Field(default=1073741824, ge=0)
+    image_text_rate: float = Field(default=5, gt=0, le=1000)
+    image_input_rate: float = Field(default=8, gt=0, le=1000)
+    image_output_rate: float = Field(default=30, gt=0, le=1000)
+
     stt_enabled: bool = False
     stt_model: str = Field(default="", max_length=200)
     stt_usd_per_minute: float = Field(default=0, ge=0, le=100, allow_inf_nan=False)

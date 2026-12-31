@@ -221,6 +221,7 @@ def usage(
                         "pending_queue",
                         "budget_exhausted",
                         "dead_letter",
+                        "uncertain",
                         "stale",
                     ]
                 ),
@@ -234,6 +235,7 @@ def usage(
         "failures": failures,
         "budgets": {
             "task_limit_micros": int(settings.ai_task_budget_usd * 1e6),
+            "image_limit_micros": int(settings.image_task_budget_usd * 1e6),
             "speech_limit_micros": int(settings.stt_task_budget_usd * 1e6),
             "daily": period(day, settings.ai_daily_budget_usd),
             "monthly": period(day.replace(day=1), settings.ai_monthly_budget_usd),

@@ -1,5 +1,6 @@
 "use client";
 import { use } from "react";
+import { VisualAtlas } from "@/components/visual-atlas";
 import { Atlas } from "@/components/atlas";
 import { Encyclopedia } from "@/components/encyclopedia";
 import {
@@ -19,7 +20,9 @@ export default function Page({
   return (
     <Atlas>
       {(auth) =>
-        section === "ideas" ? (
+        section === "images" || section === "gallery" ? (
+          <VisualAtlas auth={auth} gallery={section === "gallery"} />
+        ) : section === "ideas" ? (
           <History />
         ) : section === "approvals" ? (
           <Approvals auth={auth} />

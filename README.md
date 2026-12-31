@@ -6,7 +6,9 @@ Phase 2 adds a deterministic Obsidian lore API with private Markdown storage,
 revision-aware mutations, import previews and rebuildable retrieval metadata.
 Phase 3 adds conditional runtime agents, preserved idea submissions and durable
 human approvals. [Phase 4](docs/phase-4-mobile-ui.md) adds the Turkish mobile atlas,
-offline idea capture and optional voice transcription. Provider access is opt-in.
+offline idea capture and optional voice transcription. [Phase 5](docs/phase-5.md) adds
+lore-grounded image briefs, private references and reviewed image generation.
+Provider access is opt-in.
 
 ## Development
 
