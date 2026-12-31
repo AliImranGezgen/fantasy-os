@@ -72,6 +72,14 @@ jobs:
         env: {NEXT_TELEMETRY_DISABLED: '1'}
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Retain synthetic UI screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mobile-ui-screenshots
+          path: frontend/test-results/**/*.png
+          retention-days: 7
+          if-no-files-found: warn
   containers:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -122,6 +130,8 @@ jobs:
           python3 scripts/check_runtime_api.py --state-file "$RUNNER_TEMP/runtime-task.json"
           docker compose -f compose.yaml -f compose.dev.yaml up -d --no-deps --force-recreate --wait api worker
           python3 scripts/check_runtime_api.py --state-file "$RUNNER_TEMP/runtime-task.json" --verify-only
+      - name: Verify speech and world UI API contracts through Next.js
+        run: python3 scripts/check_mobile_api.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: {node-version: '24', cache: npm, cache-dependency-path: frontend/package-lock.json}
       - run: npm ci && npx playwright install --with-deps chromium
@@ -130,6 +140,14 @@ jobs:
         run: npm test
         working-directory: frontend
         env: {E2E_REAL_API: '1', E2E_EXTERNAL_SERVER: '1'}
+      - name: Retain synthetic container UI screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: container-ui-screenshots
+          path: frontend/test-results/**/*.png
+          retention-days: 7
+          if-no-files-found: warn
       - name: Container diagnostics
         if: failure()
         run: docker compose -f compose.yaml -f compose.dev.yaml logs --tail 100

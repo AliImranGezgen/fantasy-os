@@ -142,6 +142,8 @@ class LoreService:
         )
         entity.available, entity.generation = True, generation
         entity.search_text = normalized(" ".join([meta.name, *meta.aliases, doc.body]))
+        entity.chronology = meta.chronology.model_dump() if meta.chronology else None
+        entity.chronology_order = meta.chronology.sort_order if meta.chronology else None
         entity.embedding = None
         entity.retrieval = {"embedding_status": "unavailable", "source_checksum": entity.checksum}
         self.db.flush()
@@ -587,7 +589,13 @@ class LoreService:
             }
 
     def search(
-        self, query: str, status: str, offset: int, limit: int, mode: str = "lexical"
+        self,
+        query: str,
+        status: str,
+        offset: int,
+        limit: int,
+        mode: str = "lexical",
+        entity_type: str | None = None,
     ) -> dict[str, Any]:
         q = normalized(query.strip())
         statement = (
@@ -597,6 +605,8 @@ class LoreService:
                 Entity.owner_id == self.owner, Entity.available.is_(True), Entity.status == status
             )
         )
+        if entity_type:
+            statement = statement.where(Entity.type == entity_type)
         if q:
             exact = or_(
                 Entity.id == query,

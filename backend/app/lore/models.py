@@ -40,6 +40,8 @@ class Entity(Base):
         Vector().with_variant(Text(), "sqlite"), deferred=True
     )
     retrieval: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    chronology: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    chronology_order: Mapped[int | None] = mapped_column(Integer)
 
 
 class Alias(Base):

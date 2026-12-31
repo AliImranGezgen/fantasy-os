@@ -26,12 +26,14 @@ test('Turkish login, dashboard, reload and logout', async ({ page }, info) => {
   await expect(page.locator('form').getByRole('alert')).toContainText('E-posta veya parola hatalı.');
   await page.getByLabel('Parola', { exact: true }).fill('synthetic-browser-password');
   await page.getByRole('button', { name: 'Oturum aç', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Hoş geldiniz, Deneme Yazarı.' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Dünyanız için yer hazır.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fikir defteri' })).toBeVisible();
+  const draft = page.getByLabel('Aklınızdaki fikri yazın');
+  await draft.fill('İlkbaharda kuzey kapısı açılır.');
+  await expect(page.getByText(/Taslak kaydedildi/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true });
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Hoş geldiniz, Deneme Yazarı.' })).toBeVisible();
+  await expect(draft).toHaveValue('İlkbaharda kuzey kapısı açılır.');
   if (real) {
     const cookies = await page.context().cookies();
     const session = cookies.find(cookie => cookie.name === 'fantasy_session');
@@ -39,6 +41,12 @@ test('Turkish login, dashboard, reload and logout', async ({ page }, info) => {
     expect(session?.sameSite).toBe('Lax');
     const denied = await page.request.post('/api/auth/logout', { headers: { Origin: 'http://localhost:3000' } });
     expect(denied.status()).toBe(403);
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      // Only the isolated Compose job has a disposable database and disabled AI.
+      await page.getByRole('button', { name: 'Fikri gönder' }).click();
+      await page.locator('a[href^="/tasks/"]').first().click();
+      await expect(page.getByText('İlkbaharda kuzey kapısı açılır.', { exact: true })).toBeVisible();
+    }
   }
   await page.getByRole('button', { name: 'Oturumu kapat' }).click();
   await expect(page).toHaveURL('/login');

@@ -40,7 +40,9 @@ class Approval(Base):
 class Usage(Base):
     __tablename__ = "runtime_usage"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    task_id: Mapped[str] = mapped_column(ForeignKey("runtime_tasks.id"), index=True)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("runtime_tasks.id"), index=True)
+    transcription_id: Mapped[str | None] = mapped_column(ForeignKey("speech_jobs.id"), index=True)
+    usage_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     role: Mapped[str] = mapped_column(String(30))
     model: Mapped[str] = mapped_column(String(200))
@@ -48,9 +50,9 @@ class Usage(Base):
     status: Mapped[str] = mapped_column(String(30))
     reserved_micros: Mapped[int] = mapped_column(Integer)
     cost_micros: Mapped[int] = mapped_column(Integer, default=0)
-    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
-    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
-    cached_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, default=0)
+    cached_tokens: Mapped[int | None] = mapped_column(Integer, default=0)
     provider_response_id: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 

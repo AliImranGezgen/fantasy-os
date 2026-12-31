@@ -1,14 +1,18 @@
-from typing import Annotated, Any
+from datetime import datetime
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
+from app.config import get_settings
 from app.lore.api import service as lore_dependency
+from app.lore.service import now
 from app.runtime.models import Approval, Event, Task, Usage
 from app.runtime.schemas import ApprovalDecision, IdeaInput, WorkflowOutcome
 from app.runtime.service import RuntimeService
 from app.runtime.tasks import enqueue
+from app.speech.models import SpeechJob
 
 router = APIRouter(prefix="/api/v1", tags=["runtime"])
 
@@ -118,7 +122,9 @@ def decision(approval_id: UUID, body: ApprovalDecision, svc: Service) -> Workflo
 
 
 @router.get("/usage")
-def usage(svc: Service) -> dict[str, Any]:
+def usage(
+    svc: Service, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le=100000)
+) -> dict[str, Any]:
     rows = svc.db.execute(
         select(
             Usage.status,
@@ -132,7 +138,91 @@ def usage(svc: Service) -> dict[str, Any]:
         .where(Usage.owner_id == svc.owner)
         .group_by(Usage.status)
     ).all()
+    settings = get_settings()
+    day = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    complete = Usage.status == "complete"
+    costs = (
+        func.sum(Usage.cost_micros).label("estimated_cost_micros"),
+        func.sum(case((complete, 0), else_=Usage.reserved_micros)).label("reserved_cost_micros"),
+    )
+
+    def period(start: datetime, limit_usd: float) -> dict[str, int]:
+        spent, reserved = svc.db.execute(
+            select(*costs).where(Usage.owner_id == svc.owner, Usage.created_at >= start)
+        ).one()
+        return dict(
+            limit_micros=int(limit_usd * 1e6),
+            spent_micros=int(cast(Any, spent) or 0),
+            reserved_micros=int(cast(Any, reserved) or 0),
+        )
+
+    # Unknown speech counts and unconfirmed calls must not be reported as zero tokens.
+    def tokens(column: Any) -> Any:
+        known = complete & (column >= 0)
+        return case((func.count().filter(known) == func.count(), func.sum(column))).label(
+            column.key
+        )
+
+    totals = (
+        func.count().label("calls"),
+        tokens(Usage.input_tokens),
+        tokens(Usage.output_tokens),
+        tokens(Usage.cached_tokens),
+        *costs,
+    )
+    models = (
+        svc.db.execute(
+            select(Usage.model, *totals)
+            .where(Usage.owner_id == svc.owner)
+            .group_by(Usage.model)
+            .order_by(Usage.model)
+            .limit(100)
+        )
+        .mappings()
+        .all()
+    )
+    tasks = (
+        svc.db.execute(
+            select(Usage.task_id, Usage.transcription_id, *totals)
+            .where(Usage.owner_id == svc.owner)
+            .group_by(Usage.task_id, Usage.transcription_id)
+            .order_by(func.max(Usage.created_at).desc(), Usage.task_id, Usage.transcription_id)
+            .offset(offset)
+            .limit(limit + 1)
+        )
+        .mappings()
+        .all()
+    )
+    failures: dict[str, int] = {}
+    for table in (Task, SpeechJob):
+        for status, count in svc.db.execute(
+            select(table.status, func.count())
+            .where(
+                table.owner_id == svc.owner,
+                table.status.in_(
+                    [
+                        "failed",
+                        "blocked_provider",
+                        "pending_queue",
+                        "budget_exhausted",
+                        "dead_letter",
+                        "stale",
+                    ]
+                ),
+            )
+            .group_by(table.status)
+        ):
+            failures[status] = failures.get(status, 0) + count
     return {
+        "models": [dict(row) for row in models],
+        "tasks": {"items": [dict(row) for row in tasks[:limit]], "has_more": len(tasks) > limit},
+        "failures": failures,
+        "budgets": {
+            "task_limit_micros": int(settings.ai_task_budget_usd * 1e6),
+            "speech_limit_micros": int(settings.stt_task_budget_usd * 1e6),
+            "daily": period(day, settings.ai_daily_budget_usd),
+            "monthly": period(day.replace(day=1), settings.ai_monthly_budget_usd),
+        },
         "currency": "USD",
         "unit": "microdollar",
         "items": [

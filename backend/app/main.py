@@ -209,3 +209,7 @@ app.include_router(lore_router)
 from app.runtime.api import router as runtime_router  # noqa: E402
 
 app.include_router(runtime_router)
+
+from app.speech.api import router as speech_router  # noqa: E402
+
+app.include_router(speech_router)
