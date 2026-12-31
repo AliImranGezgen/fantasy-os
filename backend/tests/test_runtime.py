@@ -8,6 +8,7 @@ from test_lore import create, document, guards, service  # noqa: F401
 from app.config import ModelRates, get_settings
 from app.lore.document import LoreError, parse
 from app.lore.models import Entity
+from app.runtime.api import approvals
 from app.runtime.gateway import Blocked, call
 from app.runtime.models import Approval, Usage
 from app.runtime.schemas import ApprovalDecision, IdeaInput, LoreCorrection
@@ -278,6 +279,42 @@ def test_canon_promotion_requires_approval(runtime):
     run(runtime, task)
     assert task.status == "awaiting_approval"
     assert approval(svc, task).proposal["status"] == "canon"
+
+
+@pytest.mark.parametrize(
+    ("name", "category"), [("İlke: Qel’Thar", "character"), ("Şûr #1", "city")]
+)
+def test_creation_metadata_for_independent_revision(runtime, name, category):
+    svc, _, _ = runtime
+    original = IdeaInput(
+        idempotency_key=str(uuid4()),
+        intent="create",
+        name=name,
+        entity_type=category,
+        text="İlk metin.",
+        requested_status="canon",
+    )
+    first = svc.submit(original)
+    run(runtime, first)
+    row = approvals(svc, limit=20, offset=0)["items"][0]
+    assert row["creation"] == {"name": name, "entity_type": category}
+    revised = svc.submit(
+        IdeaInput(
+            idempotency_key=str(uuid4()),
+            intent="create",
+            text="Yeni metin.",
+            requested_status="proposed",
+            **row["creation"],
+        )
+    )
+    run(runtime, revised)
+    assert first.status == revised.status == "awaiting_approval"
+    second = approval(svc, revised)
+    assert second.proposal_hash != row["proposal_hash"]
+    assert second.proposal["entity_id"] != row["proposal"]["entity_id"]
+    meta = parse(second.proposal["after"].encode()).metadata
+    assert (meta.name, meta.type, meta.status) == (name, category, "proposed")
+    assert not svc.db.scalar(select(Entity))
 
 
 def test_unknown_source_citation_rejected(runtime):

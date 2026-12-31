@@ -58,6 +58,15 @@ class RelationSpec(BaseModel):
     type: str = Field(min_length=1, max_length=80)
 
 
+class Chronology(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    calendar: str = Field(default="Bilinmiyor", max_length=120)
+    label: str | None = Field(default=None, max_length=300)
+    start_label: str | None = Field(default=None, max_length=200)
+    end_label: str | None = Field(default=None, max_length=200)
+    sort_order: int | None = Field(default=None, ge=-2147483648, le=2147483647)
+
+
 class Metadata(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: UUID
@@ -70,6 +79,7 @@ class Metadata(BaseModel):
     updated_at: datetime
     sources: list[str] = Field(default_factory=list, max_length=100)
     relations: list[RelationSpec] = Field(default_factory=list, max_length=100)
+    chronology: Chronology | None = None
 
 
 class StrictLoader(yaml.SafeLoader):

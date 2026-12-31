@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     ai_timeout_seconds: int = Field(default=20, ge=1, le=30)
     ai_max_attempts: int = Field(default=3, ge=1, le=5)
 
+    stt_enabled: bool = False
+    stt_model: str = Field(default="", max_length=200)
+    stt_usd_per_minute: float = Field(default=0, ge=0, le=100, allow_inf_nan=False)
+    stt_task_budget_usd: float = Field(default=0.10, ge=0, le=10, allow_inf_nan=False)
+
     @model_validator(mode="after")
     def production_is_explicit(self) -> "Settings":
         if self.environment == "production":

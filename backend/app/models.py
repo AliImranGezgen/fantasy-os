@@ -26,3 +26,4 @@ class AuthSession(Base):
 # Register lore tables with the shared metadata and migration environment.
 from app.lore.models import Alias, Audit, Conflict, Entity, IndexState, Relation, Revision, Source  # noqa: E402,F401
 from app.runtime import models as runtime_models  # noqa: E402,F401
+from app.speech.models import SpeechJob  # noqa: E402,F401

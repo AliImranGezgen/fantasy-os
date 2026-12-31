@@ -4,14 +4,18 @@
 }
 {$DOMAIN} {
 	encode zstd gzip
-	request_body {
+	@ordinary not path /api/v1/transcriptions
+	request_body /api/v1/transcriptions {
+		max_size 3000000
+	}
+	request_body @ordinary {
 		max_size 1MB
 	}
 	header {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
 		-Server
 	}
 	# No sensitive access logs. App emits request IDs/status without cookies or bodies.

@@ -5,8 +5,8 @@ responsive workspace, PostgreSQL, Redis/RQ and development/production packaging.
 Phase 2 adds a deterministic Obsidian lore API with private Markdown storage,
 revision-aware mutations, import previews and rebuildable retrieval metadata.
 Phase 3 adds conditional runtime agents, preserved idea submissions and durable
-human approvals. Provider access is opt-in; image generation and new lore UI
-screens remain outside this phase.
+human approvals. [Phase 4](docs/phase-4-mobile-ui.md) adds the Turkish mobile atlas,
+offline idea capture and optional voice transcription. Provider access is opt-in.
 
 ## Development
 

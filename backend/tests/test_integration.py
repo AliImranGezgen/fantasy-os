@@ -27,9 +27,7 @@ def test_postgres_and_worker():
     engine = create_engine(url)
     uid = str(uuid.uuid4())
     with Session(engine) as db:
-        assert (
-            db.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_runtime"
-        )
+        assert db.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004_mobile"
         if os.environ.get("REQUIRE_PGVECTOR") == "1":
             assert db.execute(
                 text("SELECT extversion FROM pg_extension WHERE extname='vector'")

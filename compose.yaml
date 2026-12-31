@@ -22,6 +22,10 @@ x-backend-env: &backend-env
   AI_MAX_CALLS: ${AI_MAX_CALLS:-2}
   AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-20}
   AI_MAX_ATTEMPTS: ${AI_MAX_ATTEMPTS:-3}
+  STT_ENABLED: ${STT_ENABLED:-false}
+  STT_MODEL: ${STT_MODEL:-}
+  STT_USD_PER_MINUTE: ${STT_USD_PER_MINUTE:-0}
+  STT_TASK_BUDGET_USD: ${STT_TASK_BUDGET_USD:-0.10}
 services:
   postgres:
     <<: *service

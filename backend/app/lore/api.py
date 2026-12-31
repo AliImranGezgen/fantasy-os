@@ -122,8 +122,9 @@ def search(
     offset: int = Query(default=0, ge=0, le=100000),
     limit: int = Query(default=25, ge=1, le=100),
     mode: Literal["exact", "lexical", "semantic"] = "lexical",
+    type: str | None = Query(default=None, min_length=1, max_length=80),
 ) -> dict[str, Any]:
-    return svc.search(q, status, offset, limit, mode)
+    return svc.search(q, status, offset, limit, mode, type)
 
 
 @router.post("/entities", status_code=201)
@@ -428,3 +429,37 @@ def conflict_export(conflict_id: UUID, svc: Service) -> Response:
         media_type="application/octet-stream",
         headers={"Content-Disposition": 'attachment; filename="conflict.md"'},
     )
+
+
+@router.get("/timeline")
+def timeline(
+    svc: Service,
+    status: Status = "canon",
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=100000),
+) -> dict[str, Any]:
+    rows = svc.db.execute(
+        select(
+            Entity.id,
+            Entity.name,
+            Entity.type,
+            Entity.path,
+            Entity.status,
+            Entity.revision,
+            Entity.chronology,
+        )
+        .where(
+            Entity.owner_id == svc.owner,
+            Entity.available.is_(True),
+            Entity.status == status,
+            Entity.chronology.is_not(None)
+            | (Entity.type.in_(["era", "event", "war", "chapter", "scene"])),
+        )
+        .order_by(Entity.chronology_order.asc().nulls_last(), Entity.normalized_name, Entity.id)
+        .offset(offset)
+        .limit(limit + 1)
+    ).all()
+    return {
+        "items": [dict(e._mapping) for e in rows[:limit]],
+        "has_more": len(rows) > limit,
+    }

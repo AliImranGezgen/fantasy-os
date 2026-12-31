@@ -12,6 +12,7 @@ export default function Login() {
     const data = new FormData(event.currentTarget);
     try {
       await api<Auth>("/auth/login", { method: "POST", body: JSON.stringify({ email: data.get("email"), password: data.get("password") }) });
+      localStorage.setItem("session-change",crypto.randomUUID());
       router.replace("/dashboard");
     } catch (e) { setError(e instanceof Error ? e.message : "Oturum açılamadı."); }
     finally { setBusy(false); }
