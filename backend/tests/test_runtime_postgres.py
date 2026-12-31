@@ -31,7 +31,7 @@ from app.lore.models import (
 from app.lore.service import LoreService
 from app.models import User
 from app.runtime import tasks
-from app.runtime.gateway import Blocked, call
+from app.runtime.gateway import Blocked, call, reserve_call
 from app.runtime.models import Approval, Cache, Event, Task, Usage
 from app.runtime.schemas import ApprovalDecision, IdeaInput, LoreCorrection
 from app.runtime.service import RuntimeService
@@ -168,6 +168,28 @@ def test_postgres_checkpoint_restart_budget_lock_and_rq(tmp_path, monkeypatch):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 statuses = list(pool.map(reserve, [p.id for p in pending]))
             assert sorted(statuses) == ["budget_exhausted", "provider_timeout"]
+            # A different pair competes for a single daily image slot.
+            monkeypatch.setattr(settings, "ai_daily_budget_usd", 1)
+            monkeypatch.setattr(settings, "image_daily_limit", 1)
+            images = [
+                svc.submit(IdeaInput(idempotency_key=f"visual-{i}", text="Kule")) for i in range(2)
+            ]
+            gate = Barrier(2)
+
+            def image_charge(task_id):
+                with Session(engine, expire_on_commit=False) as other:
+                    image_task = RuntimeService(other, owner).task(task_id)
+                    gate.wait(timeout=10)
+                    try:
+                        return reserve_call(
+                            other, image_task, "image", "fixture", 90000, "visual-1"
+                        ).status
+                    except Blocked as exc:
+                        return exc.code
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(image_charge, [i.id for i in images]))
+            assert sorted(results) == ["budget_exhausted", "reserved"]
             # Existing RQ infrastructure imports runtime cold and persists blocked-provider input.
             monkeypatch.setattr(settings, "ai_enabled", False)
             monkeypatch.setattr(tasks, "get_engine", lambda: engine)

@@ -6,6 +6,9 @@ export const statusLabel: Record<string, string> = {
   not_indexed: "Dizin oluşturulmadı",
   stale: "Sürüm değişti",
   running: "Çalışıyor",
+  generating: "Görsel üretiliyor",
+  publishing: "Görsel kasaya kaydediliyor",
+  uncertain: "Üretim sonucu belirsiz",
   waiting_approval: "Onay bekliyor",
   canon: "Kanon",
   draft: "Taslak",
@@ -107,6 +110,7 @@ export type Task = {
   entity_id?: string | null;
   message?: string;
   error?: string | null;
+  image_id?: string | null;
   image_brief?: {
     description: string;
     source_entity_ids: string[];

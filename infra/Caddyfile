@@ -4,7 +4,10 @@
 }
 {$DOMAIN} {
 	encode zstd gzip
-	@ordinary not path /api/v1/transcriptions
+	@ordinary not path /api/v1/transcriptions /api/v1/images/upload
+	request_body /api/v1/images/upload {
+		max_size 6291456
+	}
 	request_body /api/v1/transcriptions {
 		max_size 3000000
 	}

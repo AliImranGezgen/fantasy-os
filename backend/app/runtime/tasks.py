@@ -105,9 +105,14 @@ def process(task_id: str, owner_id: str) -> dict[str, str]:
         if not acquired:
             return {"task_id": task_id, "status": "already_running"}
         try:
-            with session_factory() as db, postgres_checkpointer() as saver:
+            with session_factory() as db:
                 task = RuntimeService(db, owner_id).task(task_id)
-                return execute(db, task, saver)
+                if "image" in task.request:
+                    from app.visual.jobs import execute as execute_image
+
+                    return execute_image(db, task)
+                with postgres_checkpointer() as saver:
+                    return execute(db, task, saver)
         finally:
             lock.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": lock_key})
 
@@ -123,6 +128,11 @@ def enqueue(db: Any, task: Task) -> None:
         "blocked_provider",
         "budget_exhausted",
     }
+
+    image = "image" in task.request
+    recovering = image and task.status in {"publishing", "generating"}
+    if image:
+        enqueueable = {"pending", "pending_queue", "queued"}
 
     def transition(status: str, error: str | None) -> bool:
         result = db.execute(
@@ -141,13 +151,13 @@ def enqueue(db: Any, task: Task) -> None:
             queue = get_queue()
             if queue.count >= get_settings().queue_max_jobs:
                 raise Blocked("queue_full")
-            if not transition("queued", None):
+            if not recovering and not transition("queued", None):
                 return
             queue.enqueue(
                 process,
                 task.id,
                 task.owner_id,
-                job_timeout=120,
+                job_timeout=get_settings().image_timeout_seconds + 60 if image else 120,
                 ttl=3600,
                 result_ttl=300,
                 failure_ttl=86400,

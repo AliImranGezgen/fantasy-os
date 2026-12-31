@@ -46,7 +46,9 @@ async def request_context(
     request_id, start = str(uuid4()), time.monotonic()
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = (
+        "private, no-store" if request.url.path.endswith("/media") else "no-store"
+    )
     response.headers["X-Content-Type-Options"] = "nosniff"
     logger.info(
         "request_completed",
@@ -213,3 +215,7 @@ app.include_router(runtime_router)
 from app.speech.api import router as speech_router  # noqa: E402
 
 app.include_router(speech_router)
+
+from app.visual.api import router as visual_router  # noqa: E402
+
+app.include_router(visual_router)

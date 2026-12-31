@@ -116,6 +116,49 @@ def call(
     cached = db.get(Cache, key)
     if cached and cached.owner_id == task.owner_id:
         return schema.model_validate(cached.result)
+    rates = settings.ai_models[model]
+    # UTF-8 byte limit + bounded system/schema envelope stays below 40k input tokens.
+    reserve = cost(rates, 40000, 8192)
+    usage = reserve_call(db, task, role, model, reserve, PROMPT_VERSION)
+    try:
+        result, actual = (provider or OpenAIProvider()).complete(model, payload, schema)
+        incoming, outgoing, hit = (
+            int(actual[k]) for k in ("input_tokens", "output_tokens", "cached_tokens")
+        )
+        if incoming < 0 or outgoing < 0 or not 0 <= hit <= incoming:
+            raise Blocked("invalid_usage")
+        usage.input_tokens, usage.output_tokens, usage.cached_tokens = incoming, outgoing, hit
+        usage.provider_response_id = str(actual.get("response_id", ""))[:200]
+        usage.cost_micros = cost(rates, incoming, outgoing, hit)
+        usage.status = "complete"
+        db.commit()
+        if result is None:
+            raise Blocked("invalid_output")
+        result = schema.model_validate(result)
+        db.execute(select(User).where(User.id == task.owner_id).with_for_update()).scalar_one()
+        if db.get(Cache, key) is None:
+            db.add(
+                Cache(
+                    key=key,
+                    owner_id=task.owner_id,
+                    result=result.model_dump(mode="json"),
+                    created_at=usage.created_at,
+                )
+            )
+        db.commit()
+        if usage.cost_micros > reserve:
+            raise Blocked("usage_exceeded_reservation")
+        return result
+    except Exception:
+        db.rollback()
+        # Never release an unknown provider reservation or log private provider errors.
+        raise
+
+
+def reserve_call(
+    db: Session, task: Task, role: str, model: str, reserve: int, version: str
+) -> Usage:
+    settings = get_settings()
     # All reservation writers lock the same owner, serializing concurrent daily/monthly checks.
     db.execute(select(User).where(User.id == task.owner_id).with_for_update()).scalar_one()
     stamp = datetime.now(UTC)
@@ -142,9 +185,17 @@ def call(
         select(func.coalesce(func.sum(charge), 0), func.count()).where(Usage.task_id == task.id)
     ).one()
     task_total, calls = int(cast(Any, task_total)), int(cast(Any, calls))
-    rates = settings.ai_models[model]
-    # UTF-8 byte limit + bounded system/schema envelope stays below 40k input tokens.
-    reserve = cost(rates, 40000, 8192)
+    if role == "image":
+        images = (
+            db.scalar(
+                select(func.count(Usage.id)).where(
+                    Usage.owner_id == task.owner_id, Usage.created_at >= day, Usage.role == "image"
+                )
+            )
+            or 0
+        )
+        if calls or images >= settings.image_daily_limit:
+            raise Blocked("budget_exhausted")
     if (
         calls >= settings.ai_max_calls
         or task_total + reserve > task.budget_micros
@@ -159,43 +210,11 @@ def call(
         owner_id=task.owner_id,
         role=role,
         model=model,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=version,
         status="reserved",
         reserved_micros=reserve,
         created_at=stamp,
     )
     db.add(usage)
     db.commit()  # Survives worker death: unknown calls keep the full reservation.
-    try:
-        result, actual = (provider or OpenAIProvider()).complete(model, payload, schema)
-        incoming, outgoing, hit = (
-            int(actual[k]) for k in ("input_tokens", "output_tokens", "cached_tokens")
-        )
-        if incoming < 0 or outgoing < 0 or not 0 <= hit <= incoming:
-            raise Blocked("invalid_usage")
-        usage.input_tokens, usage.output_tokens, usage.cached_tokens = incoming, outgoing, hit
-        usage.provider_response_id = str(actual.get("response_id", ""))[:200]
-        usage.cost_micros = cost(rates, incoming, outgoing, hit)
-        usage.status = "complete"
-        db.commit()
-        if result is None:
-            raise Blocked("invalid_output")
-        result = schema.model_validate(result)
-        db.execute(select(User).where(User.id == task.owner_id).with_for_update()).scalar_one()
-        if db.get(Cache, key) is None:
-            db.add(
-                Cache(
-                    key=key,
-                    owner_id=task.owner_id,
-                    result=result.model_dump(mode="json"),
-                    created_at=stamp,
-                )
-            )
-        db.commit()
-        if usage.cost_micros > reserve:
-            raise Blocked("usage_exceeded_reservation")
-        return result
-    except Exception:
-        db.rollback()
-        # Never release an unknown provider reservation or log private provider errors.
-        raise
+    return usage

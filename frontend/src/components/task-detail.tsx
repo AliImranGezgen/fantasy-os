@@ -35,9 +35,15 @@ export function TaskDetail({
   useEffect(() => {
     if (
       !task ||
-      !["queued", "processing", "approved", "pending", "running"].includes(
-        task.status,
-      )
+      ![
+        "queued",
+        "processing",
+        "approved",
+        "pending",
+        "running",
+        "generating",
+        "publishing",
+      ].includes(task.status)
     )
       return;
     let alive = true;
@@ -69,10 +75,38 @@ export function TaskDetail({
       {error && <p role="alert">{error}</p>}
       {task && (
         <>
-          <span className="badge">
+          <span className="badge" role="status">
             {statusLabel[task.status] ?? task.status}
           </span>
           <p>{task.message}</p>
+          {task.image_id && task.status === "completed" && (
+            <Link href={`/gallery?id=${task.image_id}`}>Görseli incele</Link>
+          )}
+          {task.image_id &&
+            ["pending", "pending_queue", "queued"].includes(task.status) && (
+              <button
+                className="secondary"
+                onClick={async () => {
+                  try {
+                    await api(`/v1/images/${id}/cancel`, {
+                      method: "POST",
+                      headers: { "X-CSRF-Token": auth.csrf_token },
+                    });
+                    setTask(await api<Task>(`/v1/tasks/${id}`));
+                  } catch (e) {
+                    setError(message(e));
+                  }
+                }}
+              >
+                Üretimi iptal et
+              </button>
+            )}
+          {task.status === "uncertain" && (
+            <p role="alert">
+              Ücret alınmış olabilir. Otomatik olarak yeniden denenmez. Yeni bir
+              üretim istemeden önce kullanımı kontrol edin.
+            </p>
+          )}
           <h2>Özgün fikir</h2>
           <p className="prose-preserve">{task.original}</p>
           {task.corrected_text && (
@@ -107,6 +141,11 @@ export function TaskDetail({
             <>
               <h2>Görsel taslağı</h2>
               <p>{task.image_brief.description}</p>
+              {!task.image_id && (
+                <Link href={`/images?task=${task.task_id}`}>
+                  Atölyede hazırla
+                </Link>
+              )}
             </>
           )}
           {!embedded && task.proposal && (
@@ -121,12 +160,28 @@ export function TaskDetail({
           {task.entity_id && (
             <Link href={`/entities/${task.entity_id}`}>Oluşan kaydı aç</Link>
           )}
-          {[
-            "failed",
-            "pending_queue",
-            "blocked_provider",
-            "budget_exhausted",
-          ].includes(task.status) && (
+          {task.image_id &&
+            [
+              "failed",
+              "stale",
+              "budget_exhausted",
+              "blocked_provider",
+              "uncertain",
+              "cancelled",
+            ].includes(task.status) && (
+              <Link href={`/images?task=${task.task_id}`}>
+                Atölyede yeni bir istek hazırla
+              </Link>
+            )}
+          {(task.image_id
+            ? ["generating", "publishing", "pending_queue"]
+            : [
+                "failed",
+                "pending_queue",
+                "blocked_provider",
+                "budget_exhausted",
+              ]
+          ).includes(task.status) && (
             <button
               onClick={() =>
                 void api<Task>(`/v1/tasks/${id}/resume`, {
@@ -137,7 +192,9 @@ export function TaskDetail({
                   .catch((e) => setError(message(e)))
               }
             >
-              Yeniden dene
+              {task.image_id && task.status !== "pending_queue"
+                ? "Kesintiye uğrayan görevi kontrol et"
+                : "Yeniden dene"}
             </button>
           )}
         </>

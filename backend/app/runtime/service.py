@@ -113,6 +113,17 @@ class RuntimeService:
             "failed": "İşlem tamamlanamadı; özgün fikriniz korundu.",
             "completed": "İşlem tamamlandı.",
         }
+        if "image" in task.request:
+            messages.update(
+                uncertain="Sağlayıcının yanıtı doğrulanamadı. Harcama karşılığı korunuyor.",
+                generating="Görsel üretiliyor.",
+                publishing="Görsel kasaya kaydediliyor."
+                if not task.error
+                else "Kasa kaydı kesildi. Görevi kontrol edin.",
+                cancelled="Görsel isteği iptal edildi.",
+                stale="Görsel planı güncelliğini yitirdi. Kaynakları yeniden inceleyin.",
+                failed="Görsel kaydedilemedi. Yeni bir istekten önce harcamayı kontrol edin.",
+            )
         return WorkflowOutcome(
             task_id=task.id,
             status=task.status,
@@ -123,6 +134,7 @@ class RuntimeService:
             findings=state.get("findings", []),
             proposal=state.get("proposal"),
             image_brief=state.get("image_brief"),
+            image_id=state.get("image_id"),
             entity_id=state.get("entity_id"),
             error=task.error,
             message=messages.get(task.status, "İşlem durumu kaydedildi."),

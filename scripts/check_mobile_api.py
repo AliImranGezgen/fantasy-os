@@ -1,5 +1,6 @@
 """Disposable CI only: exercise mobile API proxy using synthetic text and silence."""
 
+import base64
 import http.cookiejar
 import io
 import json
@@ -7,24 +8,30 @@ import time
 import urllib.error
 import urllib.request
 import wave
+from datetime import UTC, datetime
 from uuid import uuid4
 
 BASE = "http://127.0.0.1:3000"
-client = urllib.request.build_opener(
-    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-)
+client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 csrf = ""
 
 
-def request(path, body=None, *, audio=False, key=None):
+def request(path, body=None, *, audio=False, key=None, image=False):
     headers = {"Origin": "http://localhost:3000"}
     if body is not None:
         headers.update(
-            {"Content-Type": "audio/wav" if audio else "application/json", "X-CSRF-Token": csrf}
+            {
+                "Content-Type": "image/png"
+                if image
+                else "audio/wav"
+                if audio
+                else "application/json",
+                "X-CSRF-Token": csrf,
+            }
         )
     if key:
         headers["Idempotency-Key"] = key
-    data = body if audio else json.dumps(body).encode() if body is not None else None
+    data = body if audio or image else json.dumps(body).encode() if body is not None else None
     with client.open(
         urllib.request.Request(BASE + path, data=data, headers=headers), timeout=15
     ) as response:
@@ -66,3 +73,39 @@ else:
     raise AssertionError("Malformed audio accepted")
 print("Next.js authenticated usage/timeline and bounded WAV transcription contracts passed.")
 print("Real worker blocked-provider preservation, idempotency and cancellation passed.")
+
+# The provider stays disabled while the private attachment round-trips through Next.
+uid, rev = str(uuid4()), str(uuid4())
+stamp = datetime.now(UTC).isoformat()
+note = f"""---
+id: {uid}
+type: city
+name: Gök Kule
+aliases: []
+status: canon
+revision: {rev}
+created_at: {stamp}
+updated_at: {stamp}
+sources: []
+relations: []
+---
+Mavi kule.
+"""
+request("/api/v1/entities", dict(markdown=note, approve_canon=True, idempotency_key=str(uuid4())))
+base = "/api/v1/images"
+png = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAN0lEQVR4nO3RMQ0AMAzEQLfIA70Q3CWbD8BHcg4Mm+7qOh340A9UiVSJVIlUiVSJVIlUiVSJMA+fCQDAdwAEvwAAAABJRU5ErkJggg=="
+)
+draft = request(base + "/upload?entity_ids=" + uid, png, image=True, key=str(uuid4()))
+assert draft["status"] == "draft"
+path = base + "/" + draft["id"]
+with client.open(BASE + path + "/media", timeout=15) as response:
+    assert "no-store" in response.headers["Cache-Control"]
+    assert response.read() == png
+review = request(path + "/decision", dict(decision="approve", proposal_hash=draft["proposal_hash"]))
+assert review["status"] == "canon"
+brief = request(
+    base + "/brief", dict(original="Kule", entity_ids=[uid], reference_ids=[draft["id"]])
+)
+assert brief["enabled"] is False and brief["sources"][0]["revision"] == rev
+print("Private visual upload, review, media and disabled generation preview passed.")

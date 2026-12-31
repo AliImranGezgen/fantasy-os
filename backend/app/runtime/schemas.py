@@ -90,6 +90,9 @@ class ImageBrief(Strict):
     description: str
     source_entity_ids: list[str]
     unknown_details: list[str]
+    required_traits: list[str] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
     canon_reference: Literal[False] = False
 
 
@@ -102,6 +105,7 @@ class WorkflowOutcome(Strict):
     sources: list[EntityReference] = Field(default_factory=list)
     findings: list[Contradiction] = Field(default_factory=list)
     proposal: ProposedChange | None = None
+    image_id: str | None = None
     image_brief: ImageBrief | None = None
     entity_id: str | None = None
     error: str | None = None

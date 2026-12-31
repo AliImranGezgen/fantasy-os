@@ -9,6 +9,8 @@ const sections = [
   ["dashboard", "Fikir defteri"],
   ["ideas", "Fikir geçmişi"],
   ["approvals", "Onay merkezi"],
+  ["images", "Görsel Atölyesi"],
+  ["gallery", "Görsel Galerisi"],
   ["encyclopedia", "Ansiklopedi"],
   ["search", "Arama"],
   ["graph", "İlişki atlası"],
