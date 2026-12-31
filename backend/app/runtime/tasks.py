@@ -6,6 +6,7 @@ import hashlib
 import logging
 from contextlib import contextmanager
 from typing import Any
+from uuid import uuid4
 
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
@@ -28,6 +29,7 @@ from app.runtime.models import Approval, Task
 from app.runtime.service import RuntimeService, event
 
 logger = logging.getLogger(__name__)
+IMAGE_WAITING = {"pending", "pending_queue", "queued"}
 TERMINAL = {"completed", "rejected", "stale_approval", "dead_letter"}
 
 
@@ -132,7 +134,7 @@ def enqueue(db: Any, task: Task) -> None:
     image = "image" in task.request
     recovering = image and task.status in {"publishing", "generating"}
     if image:
-        enqueueable = {"pending", "pending_queue", "queued"}
+        enqueueable = IMAGE_WAITING
 
     def transition(status: str, error: str | None) -> bool:
         result = db.execute(
@@ -149,7 +151,19 @@ def enqueue(db: Any, task: Task) -> None:
         redis = get_redis()
         with redis.lock("fantasy:enqueue", timeout=5, blocking_timeout=2):
             queue = get_queue()
-            if queue.count >= get_settings().queue_max_jobs:
+            limit = get_settings().queue_max_jobs
+            delivery = None
+            if image and not recovering:
+                # A committed queued status does not prove Redis received the job.
+                # Check live queue membership under the producer lock. Give each
+                # replacement a fresh ID so it cannot overwrite a dequeued job.
+                prefix = f"image-{task.id}-"
+                for job_id in queue.get_job_ids(length=limit):
+                    if job_id.startswith(prefix) and queue.fetch_job(job_id) is not None:
+                        transition("queued", None)
+                        return
+                delivery = prefix + str(uuid4())
+            if queue.count >= limit:
                 raise Blocked("queue_full")
             if not recovering and not transition("queued", None):
                 return
@@ -157,6 +171,7 @@ def enqueue(db: Any, task: Task) -> None:
                 process,
                 task.id,
                 task.owner_id,
+                job_id=delivery,
                 job_timeout=get_settings().image_timeout_seconds + 60 if image else 120,
                 ttl=3600,
                 result_ttl=300,

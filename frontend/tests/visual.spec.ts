@@ -254,3 +254,40 @@ test("uncertain jobs offer no direct provider retry", async ({ page }) => {
     page.getByRole("link", { name: "Atölyede yeni bir istek hazırla" }),
   ).toHaveAttribute("href", "/images?task=" + id);
 });
+
+for (const status of ["pending", "queued", "pending_queue"]) {
+  test(`recover an existing ${status} image task without generating again`, async ({
+    page,
+  }) => {
+    const task = {
+      task_id: id,
+      image_id: id,
+      original: image.original,
+      status,
+      sources: [],
+      findings: [],
+    };
+    let resumed = 0;
+    let generated = 0;
+    await page.route("**/api/v1/images/generate", (route) => {
+      generated++;
+      return route.abort();
+    });
+    await page.route("**/api/v1/tasks/" + id, (route) =>
+      route.fulfill({ json: task }),
+    );
+    await page.route(`**/api/v1/tasks/${id}/resume`, (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().headers()["x-csrf-token"]).toBe("test-token");
+      resumed++;
+      return route.fulfill({ json: { ...task, status: "completed" } });
+    });
+    await page.goto("/tasks/" + id);
+    const recover = page.getByRole("button", { name: /Üretim kuyruğunu/ });
+    await recover.click();
+    await expect(page.getByRole("link", { name: "Görseli incele" })).toBeVisible();
+    await expect(recover).toHaveCount(0);
+    expect(resumed).toBe(1);
+    expect(generated).toBe(0);
+  });
+}

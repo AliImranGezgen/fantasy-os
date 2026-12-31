@@ -10,7 +10,7 @@ from app.lore.api import Service
 from app.lore.document import LoreError
 from app.runtime.models import Task
 from app.runtime.schemas import ApprovalDecision
-from app.runtime.tasks import enqueue
+from app.runtime.tasks import IMAGE_WAITING, enqueue
 from app.visual import jobs, library, storage
 from app.visual.brief import BriefInput
 from app.visual.models import Image, Subject
@@ -28,8 +28,8 @@ def brief(body: BriefInput, svc: Service) -> dict[str, Any]:
 
 @router.post("/generate", status_code=202)
 def generate(body: jobs.Generation, svc: Service) -> dict[str, str]:
-    task, created = jobs.submit(svc, body)
-    if created:
+    task = jobs.submit(svc, body)
+    if task.status in IMAGE_WAITING:
         enqueue(svc.db, task)
     return dict(task_id=task.id, status=task.status)
 
@@ -41,7 +41,7 @@ def cancel(identity: UUID, svc: Service) -> dict[str, str]:
     )
     if not task or "image" not in task.request:
         raise LoreError("not_found", "Görsel görevi bulunamadı.", 404)
-    if task.status not in {"queued", "pending", "pending_queue"}:
+    if task.status not in IMAGE_WAITING:
         raise LoreError("started", "Bu görev artık iptal edilemez.")
     jobs.finish(svc.db, task, "cancelled")
     return dict(task_id=task.id, status=task.status)

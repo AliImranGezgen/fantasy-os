@@ -174,7 +174,7 @@ export function TaskDetail({
               </Link>
             )}
           {(task.image_id
-            ? ["generating", "publishing", "pending_queue"]
+            ? ["pending", "queued", "pending_queue", "generating", "publishing"]
             : [
                 "failed",
                 "pending_queue",
@@ -192,8 +192,10 @@ export function TaskDetail({
                   .catch((e) => setError(message(e)))
               }
             >
-              {task.image_id && task.status !== "pending_queue"
-                ? "Kesintiye uğrayan görevi kontrol et"
+              {task.image_id
+                ? ["pending", "queued", "pending_queue"].includes(task.status)
+                  ? "Üretim kuyruğunu kontrol et ve gerekirse devam et"
+                  : "Kesintiye uğrayan görevi kontrol et"
                 : "Yeniden dene"}
             </button>
           )}

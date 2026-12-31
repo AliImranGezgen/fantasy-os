@@ -66,7 +66,7 @@ def preview(
         return result
 
 
-def submit(lore: LoreService, body: Generation) -> tuple[Task, bool]:
+def submit(lore: LoreService, body: Generation) -> Task:
     db = lore.db
     key = "image:" + str(body.request_key)
     fingerprint = digest(body.model_dump(mode="json"))
@@ -75,7 +75,9 @@ def submit(lore: LoreService, body: Generation) -> tuple[Task, bool]:
     if existing:
         if existing.input_hash != fingerprint:
             raise LoreError("conflict", "İstek anahtarı farklı içerikle kullanıldı.")
-        return existing, False
+        # Release the owner lock before waiting on Redis or a worker's task lock.
+        db.commit()
+        return existing
     options = body.model_dump(mode="json", exclude={"brief_hash", "request_key"})
     brief = preview(lore, BriefInput.model_validate(options))
     if not brief["enabled"]:
@@ -107,7 +109,7 @@ def submit(lore: LoreService, body: Generation) -> tuple[Task, bool]:
     db.flush()
     event(db, task, "image_requested")
     db.commit()
-    return task, True
+    return task
 
 
 def finish(db: Session, task: Task, status: str, error: str | None = None) -> None:

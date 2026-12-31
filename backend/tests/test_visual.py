@@ -208,3 +208,70 @@ def test_disabled_budget_cancel_and_uncertain(client, studio, monkeypatch):
         assert db.scalars(select(Usage)).one().status == "reserved"
     monkeypatch.setattr(settings, "image_storage_bytes", 100)
     assert upload(client, studio).status_code == 507
+
+
+@pytest.mark.parametrize("gap", ["pending", "queued", "pending_queue"])
+def test_interrupted_enqueue_replay(client, studio, monkeypatch, gap):
+    from redis.exceptions import ConnectionError as RedisError
+    from rq import Queue
+
+    from app.visual import api
+
+    headers, _ = studio
+    body = request_job(client, studio)
+    url = URL + "/generate"
+
+    def interrupted(*args, **kwargs):
+        if gap == "pending_queue":
+            raise RedisError("offline")
+        raise RuntimeError("API stopped")
+
+    with monkeypatch.context() as patch:
+        if gap == "pending":
+            patch.setattr(api, "enqueue", interrupted)
+        else:
+            patch.setattr(Queue, "enqueue", interrupted)
+        if gap == "pending_queue":
+            assert client.post(url, headers=headers, json=body).json()["status"] == gap
+        else:
+            with pytest.raises(RuntimeError, match="API stopped"):
+                client.post(url, headers=headers, json=body)
+    with Session(client.test_engine) as db:
+        task = db.scalars(select(Task)).one()
+        assert task.status == gap
+        identity = task.id
+        assert not db.scalar(select(Usage))
+    queue = tasks.get_queue()
+    assert queue.count == 0
+    changed = {**body, "original": "Başka bir istek"}
+    assert client.post(url, headers=headers, json=changed).status_code == 409
+    assert queue.count == 0
+    expected = dict(task_id=identity, status="queued")
+    for _ in range(2):
+        assert client.post(url, headers=headers, json=body).json() == expected
+    assert queue.count == 1
+    assert list(queue.jobs[0].args) == [identity, "test-user"]
+    # Lose the Redis job after enqueue. Manual recovery uses the same guard.
+    queue.jobs[0].delete()
+    assert queue.count == 0
+    for _ in range(2):
+        reply = client.post(f"/api/v1/tasks/{identity}/resume", headers=headers)
+        assert reply.json()["status"] == "queued"
+        assert queue.count == 1
+
+
+@pytest.mark.parametrize(
+    "status", ["completed", "cancelled", "failed", "uncertain", "generating", "publishing"]
+)
+def test_image_replay_never_restarts_paid_work(client, studio, monkeypatch, status):
+    from app.visual import api
+
+    headers, _ = studio
+    body = request_job(client, studio)
+    monkeypatch.setattr(api, "enqueue", lambda *_: pytest.fail("Unexpected delivery"))
+    with Session(client.test_engine, expire_on_commit=False) as db:
+        task = jobs.submit(LoreService(db, "test-user"), jobs.Generation.model_validate(body))
+        task.status = status
+        db.commit()
+        expected = dict(task_id=task.id, status=status)
+    assert client.post(URL + "/generate", headers=headers, json=body).json() == expected
