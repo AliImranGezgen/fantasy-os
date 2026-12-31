@@ -137,6 +137,16 @@ export function Approvals({ auth }: { auth: Auth }) {
   }
   async function revise() {
     if (!selected || !revision.trim() || busy) return;
+    const creation = selected.creation;
+    if (
+      selected.proposal.operation === "create" &&
+      (!creation?.name?.trim() || !creation.entity_type?.trim())
+    ) {
+      setError(
+        "Önerinin adı veya türü doğrulanamadı. Yeni inceleme başlatılmadı.",
+      );
+      return;
+    }
     if (retry.current?.id !== selected.id || retry.current.text !== revision)
       retry.current = {
         text: revision,
@@ -157,7 +167,12 @@ export function Approvals({ auth }: { auth: Auth }) {
                 target_entity_id: selected.proposal.entity_id,
                 requested_status: selected.proposal.status,
               }
-            : { intent: "create", requested_status: "proposed" }),
+            : {
+                intent: "create",
+                requested_status: "proposed",
+                name: creation?.name,
+                entity_type: creation?.entity_type,
+              }),
         }),
       });
       retry.current = null;

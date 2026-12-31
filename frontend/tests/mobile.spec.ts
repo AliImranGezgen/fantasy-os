@@ -593,3 +593,82 @@ test("aborting an outbox transaction retains the draft and publishes nothing", a
   await expect(page.getByText(/Henüz gönderim yok/)).toBeVisible();
   expect(sent).toBe(0);
 });
+
+for (const [name, entity_type] of [
+  ["İlke: Qel’Thar", "character"],
+  ["Şûr #1", "city"],
+]) {
+  test("revise only prose for a new " + entity_type, async ({ page }) => {
+    const create = {
+      ...approval,
+      creation: { name, entity_type },
+      proposal: {
+        ...proposal,
+        operation: "create",
+        expected_revision: null,
+        expected_checksum: null,
+        before: "",
+        after:
+          "---\nname: '" +
+          name +
+          "'\ntype: " +
+          entity_type +
+          "\n---\nİlk metin.",
+      },
+    };
+    await page.route("**/api/v1/approvals?*", (route) =>
+      route.fulfill({ json: list(create) }),
+    );
+    const requests: Record<string, string>[] = [];
+    await page.route("**/api/v1/ideas", (route) => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 202,
+        json: { ...task, status: "queued" },
+      });
+    });
+    await page.goto("/approvals");
+    await button(page, "Öneriyi incele").click();
+    const field = page.getByLabel("Yeni öneri olarak düzenle");
+    await expect(field).toHaveValue("İlk metin.");
+    for (const text of ["Yeni metin.", "Son metin."]) {
+      await field.fill(text);
+      await button(page, "Yeni incelemeye gönder").click();
+      await expect(field).toHaveValue("");
+      expect(requests.at(-1)).toEqual({
+        name,
+        entity_type,
+        text,
+        intent: "create",
+        requested_status: "proposed",
+        idempotency_key: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      });
+    }
+    expect(requests[0].idempotency_key).not.toBe(requests[1].idempotency_key);
+  });
+}
+
+test("Büyü filters and labels magic_system records", async ({ page }) => {
+  await mockWorld(page);
+  const magic = { ...entity, type: "magic_system", name: "Ay Yazısı" };
+  await page.route("**/api/v1/search?*", (route) =>
+    route.fulfill({
+      json:
+        new URL(route.request().url()).searchParams.get("type") ===
+        "magic_system"
+          ? list(magic)
+          : list(),
+    }),
+  );
+  await page.route("**/api/v1/entities/" + id, (route) =>
+    route.fulfill({ json: magic }),
+  );
+  await page.goto("/encyclopedia");
+  await page.getByLabel("Varlık türü").selectOption({ label: "Büyü" });
+  await page.getByRole("link", { name: magic.name }).click();
+  await expect(page.getByRole("heading", { name: magic.name })).toBeVisible();
+  await expect(
+    page.locator("main p").filter({ hasText: "Büyü" }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("magic_system");
+});

@@ -49,7 +49,7 @@ export const typeLabel: Record<string, string> = {
   event: "Olay",
   war: "Savaş",
   artifact: "Eser",
-  magic: "Büyü",
+  magic_system: "Büyü",
   chapter: "Bölüm",
   scene: "Sahne",
   custom: "Diğer",
@@ -119,6 +119,7 @@ export type Approval = {
   proposal_hash: string;
   status: string;
   proposal: Proposal;
+  creation?: { name: string; entity_type: string } | null;
 };
 export type Relation = {
   target_id: string | null;

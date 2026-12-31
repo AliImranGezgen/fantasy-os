@@ -7,6 +7,7 @@ from sqlalchemy import case, func, select
 
 from app.config import get_settings
 from app.lore.api import service as lore_dependency
+from app.lore.document import LoreError, parse
 from app.lore.service import now
 from app.runtime.models import Approval, Event, Task, Usage
 from app.runtime.schemas import ApprovalDecision, IdeaInput, WorkflowOutcome
@@ -88,6 +89,19 @@ def events(
     }
 
 
+def creation_metadata(proposal: dict[str, Any]) -> dict[str, str] | None:
+    # Project the validated header separately so the signed-off payload stays unchanged.
+    if proposal["operation"] != "create":
+        return None
+    try:
+        meta = parse(proposal["after"].encode()).metadata
+    except LoreError:
+        return None
+    if meta is None or str(meta.id) != proposal["entity_id"]:
+        return None
+    return {"name": meta.name, "entity_type": meta.type}
+
+
 @router.get("/approvals")
 def approvals(
     svc: Service, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0, le=100000)
@@ -107,6 +121,7 @@ def approvals(
                 "proposal_hash": a.proposal_hash,
                 "status": a.status,
                 "proposal": a.proposal,
+                "creation": creation_metadata(a.proposal),
             }
             for a in rows[:limit]
         ],
